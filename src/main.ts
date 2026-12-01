@@ -1,0 +1,72 @@
+import './style.css';
+import { simulatedAds } from './ads';
+import { Game } from './game/engine';
+import { loadState, saveState, type KV } from './game/state';
+import { UI, createEventSink } from './ui/ui';
+
+function storage(): KV | null {
+  try {
+    const s = window.localStorage;
+    s.setItem('__t', '1');
+    s.removeItem('__t');
+    return s;
+  } catch {
+    return null; // mode privat / diblokir: game tetap jalan tanpa penyimpanan
+  }
+}
+
+const kv = storage();
+const sink = createEventSink();
+const game = new Game({ state: loadState(kv, Date.now()), emit: sink.emit });
+
+const save = () => saveState(kv, game.state, Date.now());
+
+const ui = new UI({
+  game,
+  ads: simulatedAds,
+  save,
+  reset: () => {
+    window.removeEventListener('pagehide', save);
+    location.reload();
+  },
+});
+sink.on((e) => ui.handle(e));
+
+// Loop permainan
+let last = performance.now();
+let secAcc = 0;
+let saveAcc = 0;
+function loop(t: number) {
+  const dt = Math.min(1, (t - last) / 1000);
+  last = t;
+  game.tick(dt);
+  ui.frame();
+  secAcc += dt;
+  saveAcc += dt;
+  if (secAcc >= 1) {
+    secAcc = 0;
+    ui.second();
+  }
+  if (saveAcc >= 5) {
+    saveAcc = 0;
+    save();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Simpan saat tab disembunyikan atau ditutup
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) save();
+});
+window.addEventListener('pagehide', save);
+
+// Offline (PWA)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// Untuk debugging di konsol dan pengujian otomatis
+(window as unknown as { __game: Game }).__game = game;
