@@ -80,6 +80,93 @@ export const MENU: MenuItem[] = [
   { id: 'rendang', name: 'Nasi Rendang', emoji: '🍖', stage: 4, price: 38_000, cost: 16_000, taps: 3, unlockCost: 70_000_000 },
 ];
 
+export type SeasonId = 'ramadan' | 'lebaran';
+
+export interface EventMenuItem extends MenuItem {
+  season: SeasonId;
+}
+
+/** Menu khusus event: gratis selama event berlangsung, tersedia di semua tahap. */
+export const EVENT_MENU: EventMenuItem[] = [
+  { id: 'kolak', name: 'Kolak Pisang', emoji: '🍠', season: 'ramadan', stage: 1, price: 5_000, cost: 2_000, taps: 1, unlockCost: 0 },
+  { id: 'cendol', name: 'Es Cendol', emoji: '🥤', season: 'ramadan', stage: 1, price: 6_000, cost: 2_000, taps: 1, unlockCost: 0 },
+  { id: 'esbuah', name: 'Es Buah Segar', emoji: '🍧', season: 'ramadan', stage: 1, price: 8_000, cost: 3_000, taps: 2, unlockCost: 0 },
+  { id: 'opor', name: 'Ketupat Opor', emoji: '🍛', season: 'lebaran', stage: 1, price: 25_000, cost: 9_000, taps: 3, unlockCost: 0 },
+  { id: 'nastar', name: 'Kue Nastar', emoji: '🍪', season: 'lebaran', stage: 1, price: 12_000, cost: 4_000, taps: 1, unlockCost: 0 },
+  { id: 'lapis', name: 'Lapis Legit', emoji: '🍰', season: 'lebaran', stage: 1, price: 18_000, cost: 7_000, taps: 2, unlockCost: 0 },
+];
+
+export interface Milestone {
+  at: number; // jumlah sajian event yang terjual
+  stars?: number;
+  decor?: string; // id tema; jika sudah dimiliki diganti Bintang
+  label: string;
+}
+
+export interface SeasonDef {
+  id: SeasonId;
+  name: string;
+  emoji: string;
+  tagline: string;
+  intro: string;
+  rules: string[]; // ringkasan aturan khusus event
+  milestones: Milestone[];
+}
+
+// Pengaturan event
+export const RUSH_FIRST_DELAY = 45; // detik sampai ngabuburit pertama
+export const RUSH_DURATION = 45; // detik
+export const RUSH_COOLDOWN = 150; // detik antar ngabuburit
+export const BUKA_BONUS = 0.25; // bonus buka puasa = 25% dari laba selama ngabuburit
+export const RUSH_ARRIVAL = 0.5; // jeda pelanggan jadi setengah saat ngabuburit
+export const LEBARAN_ARRIVAL = 0.75;
+export const LEBARAN_TIP_MULT = 2; // THR: tip dua kali lipat
+export const LEBARAN_EXTRA_SLOTS = 1;
+
+export const SEASONS: SeasonDef[] = [
+  {
+    id: 'ramadan',
+    name: 'Ramadan',
+    emoji: '🌙',
+    tagline: 'Ngabuburit',
+    intro:
+      'Bulan Ramadan tiba. Menjelang magrib, orang-orang ngabuburit mencari takjil, dan gerobakmu jadi tujuan. Menu takjil dibuka gratis selama sebulan penuh.',
+    rules: [
+      'Menu takjil (kolak, es cendol, es buah) muncul di semua tahap.',
+      'Setiap beberapa menit datang jam ngabuburit: pelanggan datang dua kali lebih cepat selama 45 detik.',
+      'Setelah ngabuburit selesai, kamu dapat bonus buka puasa 25% dari laba selama rush.',
+    ],
+    milestones: [
+      { at: 20, stars: 3, label: '20 takjil terjual' },
+      { at: 60, stars: 5, label: '60 takjil terjual' },
+      { at: 120, stars: 8, label: '120 takjil terjual' },
+      { at: 200, decor: 'ramadan', label: '200 takjil terjual: Tema Ramadan' },
+      { at: 300, stars: 15, label: '300 takjil terjual' },
+    ],
+  },
+  {
+    id: 'lebaran',
+    name: 'Lebaran',
+    emoji: '🎆',
+    tagline: 'Open House',
+    intro:
+      'Selamat Hari Raya! Warungmu ramai tamu dan perantau yang pulang kampung. Selama seminggu, menu Lebaran dibuka gratis dan tip yang dibawa pelanggan dua kali lebih besar.',
+    rules: [
+      'Menu Lebaran (ketupat opor, nastar, lapis legit) muncul di semua tahap.',
+      'THR: tip dari pelanggan dua kali lebih besar.',
+      'Ada satu meja tambahan untuk tamu, dan pelanggan datang lebih sering.',
+    ],
+    milestones: [
+      { at: 15, stars: 3, label: '15 sajian Lebaran terjual' },
+      { at: 40, stars: 5, label: '40 sajian Lebaran terjual' },
+      { at: 80, stars: 8, label: '80 sajian Lebaran terjual' },
+      { at: 130, decor: 'lebaran', label: '130 sajian terjual: Tema Lebaran' },
+    ],
+  },
+];
+
+export const seasonDef = (id: SeasonId): SeasonDef => SEASONS.find((x) => x.id === id)!;
+
 export interface UpgradeDef {
   kind: UpgradeKind;
   name: string;
@@ -169,6 +256,8 @@ export interface Character {
   emoji: string;
   role: string;
   stage: number; // muncul mulai tahap
+  /** Jika diisi, hanya datang selama event ini. */
+  season?: SeasonId;
   fav: string; // menu favorit
   stories: Story[];
 }
@@ -252,6 +341,34 @@ export const CHARACTERS: Character[] = [
       { at: 25, text: '"Tenang, warungmu aman. Saya yang jaga. Bayarannya nasi goreng, deal?"' },
     ],
   },
+  {
+    id: 'soleh',
+    name: 'Pak Haji Soleh',
+    emoji: '👳',
+    role: 'Takmir masjid',
+    stage: 1,
+    season: 'ramadan',
+    fav: 'kolak',
+    stories: [
+      { at: 3, text: 'Pak Haji Soleh tersenyum: "Kolaknya manis, Nak. Sebelum azan nanti, Bapak mau bawa sepuluh bungkus untuk jamaah."' },
+      { at: 8, text: '"Rezeki itu kalau dibagi malah bertambah. Kamu sudah buktikan sendiri dari gerobak kecil ini."' },
+      { at: 15, text: '"Tahun depan, Bapak mau minta kamu jadi penyedia takjil tetap masjid. Insyaallah, ya."' },
+    ],
+  },
+  {
+    id: 'bayu',
+    name: 'Mas Bayu',
+    emoji: '🧳',
+    role: 'Perantau yang pulang kampung',
+    stage: 1,
+    season: 'lebaran',
+    fav: 'opor',
+    stories: [
+      { at: 3, text: 'Mas Bayu turun dari bus sambil menenteng koper: "Akhirnya sampai! Opor di sini rasanya persis masakan ibu."' },
+      { at: 6, text: '"Setahun merantau, rasanya kangen sama hal-hal kecil. Termasuk suara wajan warung ini."' },
+      { at: 12, text: '"Tahun depan saya pulang bawa cerita besar. Dan kamu, bawa warung yang lebih besar lagi, ya!"' },
+    ],
+  },
 ];
 
 export const GENERIC_AVATARS = ['🧑', '👩', '👨', '🧒', '👵', '👴', '🧕', '🧔', '👩‍🦱', '🧑‍🦰'];
@@ -261,6 +378,8 @@ export interface DecorTheme {
   name: string;
   emoji: string;
   cost: number; // Bintang
+  /** Hanya didapat sebagai hadiah event, tidak bisa dibeli. */
+  eventOnly?: boolean;
 }
 
 export const DECOR: DecorTheme[] = [
@@ -268,6 +387,7 @@ export const DECOR: DecorTheme[] = [
   { id: 'lebaran', name: 'Lebaran', emoji: '🌙', cost: 30 },
   { id: 'retro', name: 'Retro 90-an', emoji: '📼', cost: 30 },
   { id: 'kafe', name: 'Kafe Kekinian', emoji: '🪴', cost: 50 },
+  { id: 'ramadan', name: 'Malam Ramadan', emoji: '🕌', cost: 0, eventOnly: true },
 ];
 
 export interface MissionDef {

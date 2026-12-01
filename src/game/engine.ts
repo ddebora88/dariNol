@@ -1,18 +1,28 @@
 import {
   AD_STARS,
   BASE_PATIENCE,
+  BUKA_BONUS,
   CHARACTERS,
   DECOR,
+  EVENT_MENU,
   GENERIC_AVATARS,
   IDLE_BASE_HOURS,
   IDLE_CAP_COST,
   IDLE_FACTOR,
   IDLE_MAX_LEVEL,
+  LEBARAN_ARRIVAL,
+  LEBARAN_EXTRA_SLOTS,
+  LEBARAN_TIP_MULT,
   MAX_ADS_PER_DAY,
   MAX_SLOTS,
   MENU,
   MISSIONS,
   PRICE_GROWTH,
+  RUSH_ARRIVAL,
+  RUSH_COOLDOWN,
+  RUSH_DURATION,
+  RUSH_FIRST_DELAY,
+  SEASONS,
   STAGES,
   STAGE_UP_STARS,
   TAP_BONUS,
@@ -20,9 +30,14 @@ import {
   UpgradeDef,
   UpgradeKind,
   karyawanInterval,
+  seasonDef,
+  type EventMenuItem,
   type MenuItem,
+  type Milestone,
+  type SeasonId,
 } from './config';
-import { State, dateKey, emptyDaily, newState } from './state';
+import { seasonAt, seasonKey } from './season';
+import { EventProgress, State, dateKey, emptyDaily, newState } from './state';
 
 export interface Customer {
   id: number;
@@ -41,6 +56,10 @@ export type GameEvent =
   | { type: 'leave'; customerId: number }
   | { type: 'stage'; stage: number }
   | { type: 'story'; charId: string; index: number }
+  | { type: 'season'; season: SeasonId | null }
+  | { type: 'rush'; active: boolean }
+  | { type: 'buka'; bonus: number }
+  | { type: 'settled'; stars: number }
   | { type: 'changed' };
 
 export interface Options {
@@ -48,13 +67,19 @@ export interface Options {
   now?: () => number;
   rng?: () => number;
   emit?: (e: GameEvent) => void;
+  /**
+   * Memaksa musim tertentu (untuk pratinjau dan tes). `null` = tanpa event, `undefined` = otomatis
+   * mengikuti kalender Hijriah.
+   */
+  season?: SeasonId | null;
 }
 
 export type Result = { ok: true } | { ok: false; reason: string };
 const ok: Result = { ok: true };
 const no = (reason: string): Result => ({ ok: false, reason });
 
-export const menuById = (id: string): MenuItem => MENU.find((m) => m.id === id)!;
+export const menuById = (id: string): MenuItem => MENU.find((m) => m.id === id) ?? EVENT_MENU.find((m) => m.id === id)!;
+export const isEventMenu = (id: string): boolean => EVENT_MENU.some((m) => m.id === id);
 export const upgradeDef = (k: UpgradeKind): UpgradeDef => UPGRADES.find((u) => u.kind === k)!;
 
 /** Pembulatan ke 2 angka penting supaya biaya terlihat rapi (mis. 9.200 bukan 9.187). */
@@ -75,6 +100,13 @@ export class Game {
   private spawnTimer = 1.5;
   private empTimer = 0;
   private sec = 0;
+  /** Musim aktif saat ini (null di luar Ramadan dan Lebaran). */
+  season: SeasonId | null = null;
+  private seasonKeyNow: string | null = null;
+  private seasonOverride: SeasonId | null | undefined;
+  private rush = { active: false, t: RUSH_FIRST_DELAY, earned: 0 };
+  /** Bintang dari hadiah event yang diambil otomatis saat game dibuka (untuk ditampilkan UI). */
+  pendingSettled = 0;
   private now: () => number;
   private rng: () => number;
   private emit: (e: GameEvent) => void;
@@ -84,8 +116,10 @@ export class Game {
     this.rng = opts.rng ?? Math.random;
     this.emit = opts.emit ?? (() => {});
     this.state = opts.state ?? newState(this.now());
+    this.seasonOverride = opts.season;
     this.ensureDaily();
     this.applyOffline();
+    this.refreshSeason(true);
   }
 
   // ---------- rumus ekonomi ----------
@@ -94,8 +128,13 @@ export class Game {
     return PRICE_GROWTH ** this.state.upgrades.bumbu;
   }
 
-  slots(): number {
+  /** Meja dari upgrade, dibatasi tahap. Tidak termasuk meja tambahan event. */
+  baseSlots(): number {
     return Math.min(this.slotCap(), 1 + this.state.upgrades.etalase);
+  }
+
+  slots(): number {
+    return this.baseSlots() + (this.season === 'lebaran' ? LEBARAN_EXTRA_SLOTS : 0);
   }
 
   /** Batas slot dari tahap saat ini: tahap 1 = 2 slot, tahap 5 = 6 slot. */
@@ -195,7 +234,9 @@ export class Game {
     if (this.sec >= 1) {
       this.sec = 0;
       this.ensureDaily();
+      this.refreshSeason();
     }
+    this.tickRush(dt);
 
     // pelanggan datang
     this.spawnTimer -= dt;
@@ -236,7 +277,9 @@ export class Game {
     const s = this.state;
     const ups = s.upgrades.alat + s.upgrades.bumbu + s.upgrades.etalase + s.upgrades.karyawan;
     const reputation = s.stage * 0.5 + s.menu.length * 0.15 + ups * 0.06;
-    const mean = Math.min(7, Math.max(1.6, 7 - reputation));
+    let mean = Math.min(7, Math.max(1.6, 7 - reputation));
+    if (this.season === 'lebaran') mean *= LEBARAN_ARRIVAL;
+    if (this.rush.active) mean *= RUSH_ARRIVAL;
     return mean * (0.7 + 0.6 * this.rng());
   }
 
@@ -246,15 +289,23 @@ export class Game {
 
   private spawn(): void {
     const s = this.state;
-    const chars = CHARACTERS.filter((c) => c.stage <= s.stage);
+    const chars = CHARACTERS.filter((c) => c.stage <= s.stage && (!c.season || c.season === this.season));
+    const evMenu = this.eventMenu();
     let charId: string | null = null;
     let avatar = this.pick(GENERIC_AVATARS);
     let menuId = this.pick(s.menu);
+    if (evMenu.length) {
+      const share = this.season === 'ramadan' && this.rush.active ? 0.7 : 0.4;
+      if (this.rng() < share) menuId = this.pick(evMenu).id;
+    }
     if (chars.length && this.rng() < 0.4) {
-      const ch = this.pick(chars);
+      const seasonal = chars.filter((c) => c.season);
+      // karakter event lebih sering muncul karena eventnya singkat
+      const ch = seasonal.length && this.rng() < 0.5 ? this.pick(seasonal) : this.pick(chars);
       charId = ch.id;
       avatar = ch.emoji;
-      if (s.menu.includes(ch.fav) && this.rng() < 0.6) menuId = ch.fav;
+      const favOk = s.menu.includes(ch.fav) || evMenu.some((m) => m.id === ch.fav);
+      if (favOk && this.rng() < 0.6) menuId = ch.fav;
     }
     const c: Customer = {
       id: this.nextId++,
@@ -285,7 +336,8 @@ export class Game {
     this.queue = this.queue.filter((x) => x !== c);
     const ratio = c.patience / c.maxPatience;
     // tip: 0 jika menunggu lama, sampai 50% harga jika dilayani cepat. Karyawan tidak dapat tip.
-    const tipFrac = auto ? 0 : Math.min(1, Math.max(0, (ratio - 0.4) / 0.6)) * 0.5;
+    const thr = this.season === 'lebaran' ? LEBARAN_TIP_MULT : 1; // THR Lebaran
+    const tipFrac = auto ? 0 : Math.min(1, Math.max(0, (ratio - 0.4) / 0.6)) * 0.5 * thr;
     const base = this.gross(c.menuId);
     const tip = Math.round(base * tipFrac);
     const gross = base + tip;
@@ -296,6 +348,9 @@ export class Game {
     s.stats.tips += tip;
     s.daily.served++;
     if (tip > 0) s.daily.tipped++;
+    if (this.rush.active) this.rush.earned += net;
+    const ev = this.currentProgress();
+    if (ev && EVENT_MENU.some((m) => m.id === c.menuId && m.season === this.season)) ev.served++;
     if (c.charId) this.addAffinity(c.charId, c.menuId);
     this.emit({ type: 'serve', customerId: c.id, gross, net, tip, auto });
     this.checkStage();
@@ -330,7 +385,7 @@ export class Game {
     if (s.stage < def.minStage) return no(`Terbuka di tahap ${def.minStage}`);
     const cost = this.upgradeCost(kind);
     if (cost === null) return no('Sudah maksimal');
-    if (kind === 'etalase' && this.slots() >= this.slotCap()) return no('Naik tahap dulu untuk menambah meja');
+    if (kind === 'etalase' && this.baseSlots() >= this.slotCap()) return no('Naik tahap dulu untuk menambah meja');
     if (s.money < cost) return no('Uang belum cukup');
     return ok;
   }
@@ -375,6 +430,7 @@ export class Game {
       this.emit({ type: 'changed' });
       return ok;
     }
+    if (d.eventOnly) return no('Tema ini hadiah event');
     if (s.stars < d.cost) return no('Bintang belum cukup');
     s.stars -= d.cost;
     s.decor.owned.push(id);
@@ -428,6 +484,133 @@ export class Game {
     this.state.stars += AD_STARS;
     this.emit({ type: 'changed' });
     return ok;
+  }
+
+  // ---------- event musiman ----------
+
+  /** Menu event yang sedang tersedia. */
+  eventMenu(): EventMenuItem[] {
+    return this.season ? EVENT_MENU.filter((m) => m.season === this.season) : [];
+  }
+
+  eventKey(): string | null {
+    return this.seasonKeyNow;
+  }
+
+  private currentProgress(): EventProgress | null {
+    const k = this.seasonKeyNow;
+    if (!k) return null;
+    return (this.state.events[k] ??= { served: 0, claimed: [], seen: false });
+  }
+
+  /** Status event untuk tampilan. Null jika tidak ada event. */
+  eventStatus(): {
+    season: SeasonId;
+    served: number;
+    milestones: (Milestone & { index: number; reached: boolean; claimed: boolean })[];
+    next: Milestone | null;
+    seen: boolean;
+  } | null {
+    const p = this.currentProgress();
+    if (!p || !this.season) return null;
+    const ms = seasonDef(this.season).milestones.map((m, index) => ({
+      ...m,
+      index,
+      reached: p.served >= m.at,
+      claimed: p.claimed.includes(index),
+    }));
+    return { season: this.season, served: p.served, milestones: ms, next: ms.find((m) => !m.reached) ?? null, seen: p.seen };
+  }
+
+  /** Status ngabuburit: sisa detik rush, atau detik menuju rush berikutnya. Null di luar Ramadan. */
+  rushState(): { active: boolean; seconds: number } | null {
+    if (this.season !== 'ramadan') return null;
+    return { active: this.rush.active, seconds: Math.max(0, this.rush.t) };
+  }
+
+  markEventSeen(): void {
+    const p = this.currentProgress();
+    if (p) p.seen = true;
+  }
+
+  private grant(m: Milestone): void {
+    if (m.stars) this.state.stars += m.stars;
+    if (m.decor) {
+      if (this.state.decor.owned.includes(m.decor)) this.state.stars += 10; // sudah punya: diganti Bintang
+      else this.state.decor.owned.push(m.decor);
+    }
+  }
+
+  claimMilestone(index: number): Result {
+    const status = this.eventStatus();
+    if (!status) return no('Tidak ada event berlangsung');
+    const m = status.milestones[index];
+    if (!m) return no('Hadiah tidak ada');
+    if (m.claimed) return no('Sudah diambil');
+    if (!m.reached) return no('Belum tercapai');
+    this.currentProgress()!.claimed.push(index);
+    this.grant(m);
+    this.emit({ type: 'changed' });
+    return ok;
+  }
+
+  /** Hadiah event yang sudah tercapai tapi belum diambil otomatis diberikan saat event berakhir. */
+  private settleEvents(): number {
+    let total = 0;
+    for (const [key, p] of Object.entries(this.state.events)) {
+      if (key === this.seasonKeyNow) continue;
+      const id = (key.startsWith('preview-') ? key.slice(8) : key.split('-')[0]) as SeasonId;
+      const def = SEASONS.find((x) => x.id === id);
+      if (!def) continue;
+      def.milestones.forEach((m, i) => {
+        if (p.served >= m.at && !p.claimed.includes(i)) {
+          p.claimed.push(i);
+          this.grant(m);
+          total += m.stars ?? 0;
+        }
+      });
+    }
+    return total;
+  }
+
+  private refreshSeason(silent = false): void {
+    const ov = this.seasonOverride;
+    const next = ov !== undefined ? ov : seasonAt(this.now());
+    const key = next ? (ov !== undefined ? `preview-${next}` : seasonKey(next, this.now())) : null;
+    if (key === this.seasonKeyNow && silent === false) return;
+    const changed = key !== this.seasonKeyNow;
+    this.season = next;
+    this.seasonKeyNow = key;
+    if (changed) this.rush = { active: false, t: RUSH_FIRST_DELAY, earned: 0 };
+    const stars = this.settleEvents();
+    if (silent) this.pendingSettled += stars;
+    else if (stars > 0) this.emit({ type: 'settled', stars });
+    if (!silent && changed) {
+      this.emit({ type: 'season', season: next });
+      this.emit({ type: 'changed' });
+    }
+  }
+
+  private tickRush(dt: number): void {
+    if (this.season !== 'ramadan') return;
+    this.rush.t -= dt;
+    if (this.rush.t > 0) return;
+    if (!this.rush.active) {
+      this.rush = { active: true, t: RUSH_DURATION, earned: 0 };
+      this.emit({ type: 'rush', active: true });
+      return;
+    }
+    // Adzan magrib: ngabuburit selesai, bonus buka puasa
+    const bonus = Math.round(this.rush.earned * BUKA_BONUS);
+    this.rush = { active: false, t: RUSH_COOLDOWN, earned: 0 };
+    if (bonus > 0) {
+      this.state.money += bonus;
+      this.state.omzet += bonus;
+      this.checkStage();
+    }
+    this.emit({ type: 'rush', active: false });
+    this.emit({ type: 'buka', bonus });
+    this.emit({ type: 'changed' });
   }
 
   private ensureDaily(): void {

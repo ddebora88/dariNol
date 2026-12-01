@@ -346,3 +346,239 @@ describe('simulasi kecepatan progres (bot)', () => {
 function menuTaps(id: string) {
   return MENU.find((m) => m.id === id)!.taps;
 }
+
+// ---------------------------------------------------------------------------
+// Event musiman: Ramadan dan Lebaran
+// ---------------------------------------------------------------------------
+import { EVENT_MENU, RUSH_DURATION, RUSH_FIRST_DELAY, SEASONS } from './config';
+import { seasonAt, seasonKey } from './season';
+import type { SeasonId } from './config';
+
+const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+
+function makeSeason(season: SeasonId | null | undefined, now = T0) {
+  const events: GameEvent[] = [];
+  const clock = { t: now };
+  const g = new Game({ now: () => clock.t, rng: seeded(11), emit: (e) => events.push(e), season });
+  return { g, events, clock };
+}
+
+describe('deteksi musim (kalender Hijriah)', () => {
+  it('mengenali Ramadan dan Lebaran 2026, dan tidak di hari biasa', () => {
+    expect(seasonAt(at(2026, 3, 1))).toBe('ramadan'); // tengah Ramadan 1447
+    expect(seasonAt(at(2026, 3, 23))).toBe('lebaran'); // Syawal 1447
+    expect(seasonAt(at(2026, 4, 10))).toBeNull(); // sesudah Lebaran
+    expect(seasonAt(at(2026, 12, 1))).toBeNull();
+  });
+
+  it('event otomatis muncul lagi tahun depan (Ramadan 1448 ≈ Februari 2027)', () => {
+    expect(seasonAt(at(2027, 2, 15))).toBe('ramadan');
+    expect(seasonAt(at(2027, 3, 12))).toBe('lebaran');
+  });
+
+  it('kunci progres berbeda tiap tahun Hijriah', () => {
+    expect(seasonKey('ramadan', at(2026, 3, 1))).toBe('ramadan-1447');
+    expect(seasonKey('ramadan', at(2027, 2, 15))).toBe('ramadan-1448');
+  });
+
+  it('game memilih musim dari jam yang diberikan, dan tanpa event di hari biasa', () => {
+    expect(makeSeason(undefined, at(2026, 3, 1)).g.season).toBe('ramadan');
+    expect(makeSeason(undefined, T0).g.season).toBeNull();
+  });
+});
+
+describe('Ramadan', () => {
+  it('menu takjil tersedia di semua tahap dan hanya saat Ramadan', () => {
+    const r = makeSeason('ramadan').g;
+    expect(r.eventMenu().map((m) => m.id)).toEqual(['kolak', 'cendol', 'esbuah']);
+    expect(makeSeason(null).g.eventMenu()).toEqual([]);
+  });
+
+  it('pelanggan memesan takjil dan penjualannya dihitung untuk progres event', () => {
+    const { g } = makeSeason('ramadan');
+    let eventOrders = 0;
+    for (let i = 0; i < 60; i++) {
+      const c = spawnOne(g);
+      if (!c) break;
+      if (EVENT_MENU.some((m) => m.id === c.menuId)) eventOrders++;
+      g.tap(c.id);
+      g.tap(c.id);
+      g.tap(c.id);
+      g.queue = [];
+    }
+    expect(eventOrders).toBeGreaterThan(5);
+    expect(g.eventStatus()!.served).toBeGreaterThan(0);
+    expect(g.eventStatus()!.served).toBeLessThanOrEqual(eventOrders);
+  });
+
+  it('menu biasa tidak menambah progres event', () => {
+    const { g } = makeSeason('ramadan');
+    const c = spawnOne(g);
+    c.menuId = 'bakwan';
+    g.tap(c.id);
+    expect(g.eventStatus()!.served).toBe(0);
+  });
+
+  it('jam ngabuburit: mulai setelah jeda, pelanggan lebih cepat, lalu bonus buka puasa 25%', () => {
+    const { g, events } = makeSeason('ramadan');
+    expect(g.rushState()).toEqual({ active: false, seconds: RUSH_FIRST_DELAY });
+    const normalAvg = avg(() => g.nextArrival(), 300); // sebelum rush
+
+    for (let i = 0; i < (RUSH_FIRST_DELAY + 1) * 10 && !g.rushState()!.active; i++) g.tick(0.1);
+    expect(events.some((e) => e.type === 'rush' && e.active)).toBe(true);
+
+    // kedatangan selama rush rata-rata setengah dari biasanya
+    const rushAvg = avg(() => g.nextArrival(), 300);
+    expect(rushAvg / normalAvg).toBeCloseTo(0.5, 1);
+
+    const c = spawnOne(g);
+    c.menuId = 'bakwan';
+    c.patience = c.maxPatience * 0.1; // tanpa tip
+    g.tap(c.id); // laba 1.000 selama rush
+    const before = g.state.money;
+    expect(before).toBe(1_000);
+
+    for (let i = 0; i < (RUSH_DURATION + 2) * 10 && g.rushState()!.active; i++) g.tick(0.1);
+    const buka = events.find((e) => e.type === 'buka') as { type: 'buka'; bonus: number };
+    expect(buka.bonus).toBe(250);
+    expect(g.state.money).toBe(before + 250);
+    expect(g.rushState()!.active).toBe(false);
+  });
+
+  it('di luar Ramadan tidak ada ngabuburit', () => {
+    const { g, events } = makeSeason('lebaran');
+    for (let i = 0; i < 2000; i++) g.tick(0.1);
+    expect(g.rushState()).toBeNull();
+    expect(events.some((e) => e.type === 'rush')).toBe(false);
+  });
+});
+
+describe('Lebaran', () => {
+  it('menyediakan satu meja tambahan tanpa menghalangi upgrade meja', () => {
+    const { g } = makeSeason('lebaran');
+    g.state.money = 1e9;
+    expect(g.baseSlots()).toBe(1);
+    expect(g.slots()).toBe(2);
+    expect(g.canBuyUpgrade('etalase').ok).toBe(true); // meja tambahan tidak dihitung ke batas tahap
+    expect(makeSeason(null).g.slots()).toBe(1);
+  });
+
+  it('THR: tip dua kali lipat saat dilayani cepat', () => {
+    const { g } = makeSeason('lebaran');
+    const c = spawnOne(g);
+    c.menuId = 'bakwan';
+    c.patience = c.maxPatience;
+    g.tap(c.id);
+    expect(g.state.stats.tips).toBe(2_000); // 100% dari harga Rp 2.000 (biasanya 50%)
+  });
+
+  it('menu Lebaran mahal dan ada 3 pilihan', () => {
+    const items = makeSeason('lebaran').g.eventMenu();
+    expect(items.map((m) => m.id)).toEqual(['opor', 'nastar', 'lapis']);
+    for (const m of items) expect(m.price).toBeGreaterThan(m.cost);
+  });
+});
+
+describe('karakter event', () => {
+  const seen = (season: SeasonId | null) => {
+    const { g } = makeSeason(season);
+    const ids = new Set<string | null>();
+    for (let i = 0; i < 300; i++) {
+      const c = spawnOne(g);
+      ids.add(c.charId);
+      g.queue = [];
+    }
+    return ids;
+  };
+
+  it('Pak Haji Soleh hanya datang saat Ramadan, Mas Bayu hanya saat Lebaran', () => {
+    const r = seen('ramadan');
+    expect(r.has('soleh')).toBe(true);
+    expect(r.has('bayu')).toBe(false);
+    const l = seen('lebaran');
+    expect(l.has('bayu')).toBe(true);
+    expect(l.has('soleh')).toBe(false);
+    const none = seen(null);
+    expect(none.has('soleh')).toBe(false);
+    expect(none.has('bayu')).toBe(false);
+  });
+});
+
+describe('hadiah milestone', () => {
+  it('belum tercapai atau sudah diambil tidak bisa diklaim', () => {
+    const { g } = makeSeason('ramadan');
+    expect(g.claimMilestone(0).ok).toBe(false);
+    g.eventStatus();
+    g.state.events['preview-ramadan'].served = 20;
+    expect(g.claimMilestone(0).ok).toBe(true);
+    expect(g.state.stars).toBe(3);
+    expect(g.claimMilestone(0).ok).toBe(false);
+    expect(g.state.stars).toBe(3);
+  });
+
+  it('milestone tema memberi dekorasi, atau 10 Bintang jika sudah punya', () => {
+    const { g } = makeSeason('ramadan');
+    g.eventStatus();
+    g.state.events['preview-ramadan'].served = 999;
+    const idx = SEASONS[0].milestones.findIndex((m) => m.decor);
+    expect(g.claimMilestone(idx).ok).toBe(true);
+    expect(g.state.decor.owned).toContain('ramadan');
+    expect(g.state.stars).toBe(0);
+
+    const l = makeSeason('lebaran').g;
+    l.state.decor.owned.push('lebaran');
+    l.eventStatus();
+    l.state.events['preview-lebaran'].served = 999;
+    const li = SEASONS[1].milestones.findIndex((m) => m.decor);
+    expect(l.claimMilestone(li).ok).toBe(true);
+    expect(l.state.stars).toBe(10);
+  });
+
+  it('tema Ramadan tidak bisa dibeli dengan Bintang', () => {
+    const { g } = makeSeason(null);
+    g.state.stars = 999;
+    expect(g.buyDecor('ramadan').ok).toBe(false);
+    expect(g.state.decor.owned).not.toContain('ramadan');
+  });
+
+  it('hadiah yang belum diambil diberikan otomatis setelah event berakhir', () => {
+    const state = newState(at(2026, 3, 1));
+    state.events['ramadan-1447'] = { served: 70, claimed: [], seen: true }; // 20 dan 60 tercapai
+    const g = new Game({ state, now: () => at(2026, 4, 20) }); // sesudah Lebaran
+    expect(g.state.stars).toBe(3 + 5);
+    expect(g.pendingSettled).toBe(8);
+    expect(state.events['ramadan-1447'].claimed).toEqual([0, 1]);
+    // dibuka ulang: tidak diberikan dua kali
+    const again = new Game({ state, now: () => at(2026, 4, 21) });
+    expect(again.state.stars).toBe(8);
+    expect(again.pendingSettled).toBe(0);
+  });
+
+  it('pergantian Ramadan ke Lebaran saat bermain memicu event musim dan menyelesaikan hadiah', () => {
+    const clock = { t: at(2026, 3, 19) };
+    const events: GameEvent[] = [];
+    const g = new Game({ now: () => clock.t, rng: seeded(3), emit: (e) => events.push(e) });
+    expect(g.season).toBe('ramadan');
+    g.eventStatus();
+    g.state.events['ramadan-1447'].served = 25;
+    clock.t = at(2026, 3, 22);
+    g.tick(1.1);
+    expect(g.season).toBe('lebaran');
+    expect(events.some((e) => e.type === 'season' && e.season === 'lebaran')).toBe(true);
+    expect(events.some((e) => e.type === 'settled' && e.stars === 3)).toBe(true);
+    expect(g.state.stars).toBe(3);
+  });
+});
+
+describe('penyimpanan event', () => {
+  it('save lama tanpa field events tetap termuat', () => {
+    const m = migrate({ money: 5, stage: 2 }, T0);
+    expect(m.events).toEqual({});
+  });
+});
+
+function avg(fn: () => number, n: number): number {
+  let t = 0;
+  for (let i = 0; i < n; i++) t += fn();
+  return t / n;
+}

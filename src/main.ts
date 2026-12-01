@@ -1,5 +1,6 @@
 import './style.css';
 import { simulatedAds } from './ads';
+import type { SeasonId } from './game/config';
 import { Game } from './game/engine';
 import { loadState, saveState, type KV } from './game/state';
 import { UI, createEventSink } from './ui/ui';
@@ -17,7 +18,15 @@ function storage(): KV | null {
 
 const kv = storage();
 const sink = createEventSink();
-const game = new Game({ state: loadState(kv, Date.now()), emit: sink.emit });
+// Pratinjau event di luar musimnya: ?event=ramadan, ?event=lebaran, atau ?event=off
+function seasonFromUrl(): SeasonId | null | undefined {
+  const v = new URLSearchParams(location.search).get('event');
+  if (v === 'ramadan' || v === 'lebaran') return v;
+  if (v === 'off') return null;
+  return undefined; // otomatis mengikuti kalender Hijriah
+}
+
+const game = new Game({ state: loadState(kv, Date.now()), emit: sink.emit, season: seasonFromUrl() });
 
 const save = () => saveState(kv, game.state, Date.now());
 

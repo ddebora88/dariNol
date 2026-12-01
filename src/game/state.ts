@@ -18,6 +18,12 @@ export interface PendingIdle {
   seconds: number;
 }
 
+export interface EventProgress {
+  served: number; // sajian event yang terjual
+  claimed: number[]; // indeks milestone yang sudah diambil
+  seen: boolean; // pengantar event sudah ditampilkan
+}
+
 export interface State {
   version: number;
   money: number; // Rupiah (laba bersih yang bisa dibelanjakan)
@@ -32,6 +38,8 @@ export interface State {
   stats: { served: number; left: number; tips: number; taps: number };
   daily: Daily;
   pendingIdle: PendingIdle | null;
+  /** Progres event, per tahun Hijriah, mis. "ramadan-1448". */
+  events: Record<string, EventProgress>;
   lastSeen: number;
   created: number;
   introSeen: boolean;
@@ -63,6 +71,7 @@ export function newState(now: number): State {
     stats: { served: 0, left: 0, tips: 0, taps: 0 },
     daily: emptyDaily(now),
     pendingIdle: null,
+    events: {},
     lastSeen: now,
     created: now,
     introSeen: false,
@@ -92,6 +101,7 @@ export function migrate(raw: unknown, now: number): State {
     stats: { ...base.stats, ...(r.stats ?? {}) },
     daily: { ...base.daily, ...(r.daily ?? {}) },
     pendingIdle: r.pendingIdle && typeof r.pendingIdle === 'object' ? r.pendingIdle : null,
+    events: r.events && typeof r.events === 'object' ? { ...r.events } : {},
     lastSeen: num(r.lastSeen, now),
     created: num(r.created, now),
     introSeen: !!r.introSeen,

@@ -47,6 +47,16 @@
   --line: #ddd4c3;
 }
 
+[data-theme='ramadan'] {
+  --bg: #eceffb;
+  --accent: #d4a017;
+  --accent-ink: #2a1f00;
+  --sky-a: #27336b;
+  --sky-b: #5b6bb5;
+  --ground: #8a7a52;
+  --line: #cfd5ee;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -159,6 +169,7 @@ main {
   min-height: 100%;
 }
 .banner {
+  position: relative;
   height: 120px;
   border-radius: var(--radius);
   background: linear-gradient(var(--sky-a), var(--sky-b) 70%, var(--ground) 70%);
@@ -590,4 +601,125 @@ main {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Event musiman */
+.deco {
+  position: absolute;
+  top: 8px;
+  font-size: 28px;
+  animation: sway 3s ease-in-out infinite;
+}
+.deco.l {
+  left: 18px;
+}
+.deco.r {
+  right: 18px;
+  animation-delay: 0.8s;
+}
+@keyframes sway {
+  50% {
+    transform: translateY(4px) rotate(4deg);
+  }
+}
+
+.eventbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--surface) 80%, var(--accent) 20%);
+  cursor: pointer;
+  user-select: none;
+}
+.eventbar[hidden] {
+  display: none;
+}
+.eventbar.rush {
+  animation: rush 1s ease-in-out infinite;
+  background: color-mix(in srgb, var(--surface) 55%, var(--accent) 45%);
+}
+@keyframes rush {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+.ev-icon {
+  font-size: 26px;
+}
+.ev-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ev-main b {
+  font-size: 14px;
+}
+.ev-main small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.ev-gift {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.card.event {
+  border-color: var(--accent);
+}
+.tag {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+
+.event-card {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.event-card.idle {
+  border-color: var(--line);
+  font-size: 13px;
+}
+.event-card p {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+.event-card .ev-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.event-card .ev-head div {
+  display: flex;
+  flex-direction: column;
+}
+.event-card small {
+  color: var(--ink-soft);
+}
+.event-card ul,
+.dialog .rules {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.dialog .rules {
+  margin-bottom: 10px;
 }

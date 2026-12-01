@@ -12,6 +12,23 @@ Dibuat untuk HP kelas menengah ke bawah: seluruh game **±12 KB gzip**, bisa dim
 - **Karyawan** (tahap 3) melayani otomatis dan tetap berjualan saat game ditutup (hasil idle, maks. 4 jam).
 - Kenali **pelanggan langganan** dan buka cerita mereka. Selesaikan **misi harian** untuk Bintang.
 
+## Event musiman
+
+Event muncul **otomatis** mengikuti kalender Hijriah (tanggalnya dihitung dengan `Intl`, jadi tidak perlu diubah tiap tahun) dan berakhir sendiri. Progres dan hadiah dihitung per tahun.
+
+| | 🌙 Ramadan (bulan 9) | 🎆 Lebaran (1–7 Syawal) |
+| --- | --- | --- |
+| Menu | Kolak, Es Cendol, Es Buah (gratis, semua tahap) | Ketupat Opor, Nastar, Lapis Legit (gratis, semua tahap) |
+| Aturan khusus | **Ngabuburit**: tiap ±3 menit, 45 detik pelanggan datang 2× lebih cepat, lalu **bonus buka puasa** 25% dari laba rush | **THR**: tip 2× lebih besar, 1 meja tambahan, pelanggan lebih sering |
+| Karakter | Pak Haji Soleh (takmir masjid) | Mas Bayu (perantau pulang kampung) |
+| Hadiah | 5 milestone sajian terjual, termasuk tema **Malam Ramadan** (hadiah saja, tidak bisa dibeli) | 4 milestone sajian terjual, termasuk tema Lebaran |
+
+Hadiah yang tercapai tapi belum diambil diberikan otomatis saat event berakhir, jadi pemain yang tidak sempat membuka game tidak rugi.
+
+Untuk mencoba di luar musimnya, tambahkan parameter di alamat: `?event=ramadan`, `?event=lebaran`, atau `?event=off`. Progres mode pratinjau disimpan terpisah dari event sungguhan, tapi hadiahnya tetap masuk ke save.
+
+> Awal Ramadan dan Idul Fitri di Indonesia ditetapkan lewat sidang isbat dan bisa berbeda satu hari dari kalender Umm al-Qura yang dipakai `Intl`. Selisih satu hari dianggap wajar untuk sebuah event game.
+
 ## Menjalankan
 
 Butuh Node.js 20+.
@@ -30,7 +47,8 @@ Hasil build memakai path relatif, jadi `dist/` bisa di-host di mana saja (GitHub
 
 ```
 src/game/config.ts   Semua data dan angka keseimbangan (tahap, menu, upgrade, pelanggan, tema, misi)
-src/game/engine.ts   Logika game murni (tanpa DOM): ekonomi, pelanggan, idle, misi
+src/game/engine.ts   Logika game murni (tanpa DOM): ekonomi, pelanggan, idle, misi, event
+src/game/season.ts   Deteksi Ramadan/Lebaran dari kalender Hijriah
 src/game/state.ts    Bentuk data, simpan/muat, migrasi save lama
 src/game/engine.test.ts  Tes unit + simulasi bot untuk menjaga kurva progres
 src/ui/ui.ts         Tampilan (DOM tanpa framework)
@@ -54,6 +72,6 @@ Semua angka ada di `src/game/config.ts`. Setelah mengubahnya, jalankan `npm test
 
 - **Iklan sungguhan.** `src/ads.ts` hanya simulasi. Untuk Android, bungkus dengan [Capacitor](https://capacitorjs.com/) dan ganti `showRewardedAd` dengan AdMob.
 - **Pembelian dalam game** (hapus iklan, paket dekorasi, kartu bulanan) dan Google Play Billing.
-- **Kota cabang** (tahap 5) dan **event musiman** (Ramadan, Lebaran, 17-an).
+- **Kota cabang** (tahap 5) dan event musiman lain (17-an, Harbolnas, musim hujan).
 - **Audio**, cadangan cloud, dan terjemahan bahasa Inggris.
-- Karakter pelanggan baru ada 6 dari rencana ±12.
+- Karakter pelanggan baru ada 8 (6 tetap + 2 event) dari rencana ±12.

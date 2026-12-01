@@ -10,10 +10,12 @@ import {
   MISSIONS,
   PROLOGUE,
   STAGES,
+  seasonDef,
+  type SeasonId,
   UPGRADES,
   type UpgradeKind,
 } from '../game/config';
-import { Game, GameEvent, idleCapHours, menuById } from '../game/engine';
+import { Game, GameEvent, idleCapHours, isEventMenu, menuById } from '../game/engine';
 import { duration, rp } from '../game/format';
 import { clearSave } from '../game/state';
 
@@ -85,8 +87,29 @@ export class UI {
       case 'story':
         this.toast(`💬 Cerita baru dari ${CHARACTERS.find((c) => c.id === e.charId)!.name}! Cek tab Cerita.`);
         break;
+      case 'season':
+        this.applyTheme();
+        if (e.season) {
+          const st = this.d.game.eventStatus();
+          if (st && !st.seen) this.queueModal(() => this.eventIntro(e.season!));
+        } else {
+          this.toast('🎉 Event selesai. Terima kasih sudah ikut merayakan!');
+        }
+        this.renderTab();
+        break;
+      case 'rush':
+        this.toast(e.active ? '🌇 Jam ngabuburit! Pelanggan membludak selama 45 detik.' : '🕌 Adzan magrib berkumandang. Selamat berbuka!');
+        this.refreshEventBar();
+        break;
+      case 'buka':
+        if (e.bonus > 0) this.toast(`🌙 Bonus buka puasa +${rp(e.bonus)}`);
+        break;
+      case 'settled':
+        this.toast(`🎁 Hadiah event diambil otomatis: ⭐ +${e.stars}`);
+        break;
       case 'changed':
         this.refreshHud();
+        this.refreshEventBar();
         if (this.tab !== 'warung') this.renderPanel();
         break;
     }
@@ -108,6 +131,7 @@ export class UI {
   /** Pembaruan ringan sekali per detik (afordabilitas tombol di panel). */
   second(): void {
     this.refreshHud();
+    this.refreshEventBar();
     if (this.tab !== 'warung') this.renderPanel();
   }
 
@@ -131,6 +155,7 @@ export class UI {
   private applyTheme(): void {
     document.documentElement.dataset.theme = this.d.game.state.decor.active;
     document.documentElement.dataset.stage = String(this.d.game.state.stage);
+    document.documentElement.dataset.season = this.d.game.season ?? '';
   }
 
   // ---------- tab ----------
@@ -152,6 +177,11 @@ export class UI {
     if (this.tab === 'warung') {
       this.view.innerHTML = `
         <section class="scene" id="scene">
+          <div class="eventbar" id="eventbar" hidden>
+            <span class="ev-icon" id="ev-icon"></span>
+            <div class="ev-main"><b id="ev-title"></b><small id="ev-sub"></small></div>
+            <span class="ev-gift" id="ev-gift"></span>
+          </div>
           <div class="banner"><div class="stall" id="stall"></div></div>
           <p class="hint">Ketuk pelanggan untuk memasak pesanannya. Cepat = tip lebih besar!</p>
           <div class="grid" id="grid"></div>
@@ -167,6 +197,8 @@ export class UI {
       });
       this.renderStall();
       this.syncCards();
+      $('#eventbar').addEventListener('click', () => this.switchTab('toko'));
+      this.refreshEventBar();
     } else {
       this.view.innerHTML = `<section class="panel" id="panel"></section>`;
       this.bindPanel();
@@ -179,7 +211,13 @@ export class UI {
     const s = g.state;
     const st = STAGES[s.stage - 1];
     const crew = s.upgrades.karyawan > 0 ? ' 🧑‍🍳' : '';
-    $('#stall').innerHTML = `<span class="stall-emoji">${st.emoji}</span><span class="stall-crew">${crew}</span>`;
+    const deco =
+      g.season === 'ramadan'
+        ? '<span class="deco l">🏮</span><span class="deco r">🌙</span>'
+        : g.season === 'lebaran'
+          ? '<span class="deco l">🎆</span><span class="deco r">🏮</span>'
+          : '';
+    $('#stall').innerHTML = `${deco}<span class="stall-emoji">${st.emoji}</span><span class="stall-crew">${crew}</span>`;
   }
 
   // ---------- kartu pelanggan ----------
@@ -193,11 +231,11 @@ export class UI {
       const m = menuById(c.menuId);
       const ch = CHARACTERS.find((x) => x.id === c.charId);
       const el = document.createElement('button');
-      el.className = 'card';
+      el.className = isEventMenu(c.menuId) ? 'card event' : 'card';
       el.dataset.cid = String(c.id);
       el.innerHTML = `
         <div class="who"><span class="avatar">${c.avatar}</span><span class="name">${ch ? ch.name : 'Pelanggan'}</span></div>
-        <div class="order"><span class="food">${m.emoji}</span><span>${m.name}</span></div>
+        <div class="order"><span class="food">${m.emoji}</span><span>${m.name}</span>${isEventMenu(c.menuId) ? '<em class="tag">Event</em>' : ''}</div>
         <div class="progress">${'<i></i>'.repeat(g.tapsNeeded(c.menuId))}</div>
         <div class="patience"><i data-level="good"></i></div>`;
       this.grid.appendChild(el);
@@ -263,6 +301,10 @@ export class UI {
       else if (act === 'menu') r = g.buyMenu(id);
       else if (act === 'decor') r = g.buyDecor(id);
       else if (act === 'mission') r = g.claimMission(id);
+      else if (act === 'milestone') {
+        r = g.claimMilestone(Number(id));
+        if (r.ok) this.toast('🎁 Hadiah event diambil!');
+      }
       else if (act === 'idlecap') r = g.buyIdleCap();
       else if (act === 'ad') {
         void this.watchAd('stars');
@@ -331,7 +373,21 @@ export class UI {
           ${btn}
         </div>`;
     }).join('');
-    return `<h2>Menu</h2><p class="sub">Pelanggan memesan acak dari menu yang sudah kamu buka.</p>${rows}`;
+    const evItems = g.eventMenu();
+    const evRows = evItems
+      .map(
+        (m) => `
+        <div class="row owned">
+          <div class="ico">${m.emoji}</div>
+          <div class="info"><b>${m.name}</b><span>Jual ${rp(g.gross(m.id))} · laba ${rp(g.net(m.id))} · ${g.tapsNeeded(m.id)} ketukan</span></div>
+          <span class="badge">Gratis</span>
+        </div>`,
+      )
+      .join('');
+    const evSection = g.season
+      ? `<div class="section-title">Menu event ${seasonDef(g.season).name}</div>${evRows}<div class="section-title">Menu tetap</div>`
+      : '';
+    return `<h2>Menu</h2><p class="sub">Pelanggan memesan acak dari menu yang sudah kamu buka.</p>${evSection}${rows}`;
   }
 
   private storyHtml(): string {
@@ -340,6 +396,9 @@ export class UI {
       .map((st) => `<div class="story main"><b>${st.emoji} Tahap ${st.id}: ${st.name}</b><p>${st.intro}</p></div>`)
       .join('');
     const chars = CHARACTERS.map((c) => {
+      if (c.season && (s.affinity[c.id] ?? 0) === 0 && this.d.game.season !== c.season) {
+        return `<div class="char locked"><div class="ico">❔</div><div class="info"><b>???</b><span>Hanya datang saat event ${seasonDef(c.season).name}</span></div></div>`;
+      }
       if (c.stage > s.stage) {
         return `<div class="char locked"><div class="ico">❔</div><div class="info"><b>???</b><span>Akan datang di tahap ${c.stage}</span></div></div>`;
       }
@@ -387,7 +446,10 @@ export class UI {
     const decor = DECOR.map((d) => {
       const owned = s.decor.owned.includes(d.id);
       const active = s.decor.active === d.id;
-      const btn = active
+      const eventLocked = d.eventOnly && !owned;
+      const btn = eventLocked
+        ? `<span class="badge lock">🔒 Hadiah event</span>`
+        : active
         ? `<span class="badge">Dipakai</span>`
         : owned
           ? `<button class="btn small ghost" data-act="decor" data-id="${d.id}">Pakai</button>`
@@ -400,6 +462,7 @@ export class UI {
         </div>`;
     }).join('');
 
+    const eventHtml = this.eventCardHtml();
     const capMax = s.idleCapLevel >= IDLE_MAX_LEVEL;
     const idle = `
       <div class="row">
@@ -411,10 +474,111 @@ export class UI {
     return `
       <h2>Toko & Misi</h2>
       <p class="sub">Bintang didapat dari naik tahap, misi harian, dan iklan opsional. Tidak ada hadiah acak.</p>
+      ${eventHtml}
       <div class="section-title">Misi harian</div>${missions}
       <div class="section-title">Dapatkan Bintang</div>${ad}
       <div class="section-title">Tampilan warung</div>${decor}
       <div class="section-title">Lainnya</div>${idle}`;
+  }
+
+  // ---------- event musiman ----------
+
+  private switchTab(tab: Tab): void {
+    this.tab = tab;
+    document.querySelectorAll<HTMLElement>('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
+    this.renderTab();
+  }
+
+  private clock(sec: number): string {
+    const t = Math.ceil(sec);
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  }
+
+  /** Memperbarui bar event di tab Warung lewat textContent supaya elemennya tidak diganti (klik tetap tertangkap). */
+  private refreshEventBar(): void {
+    const bar = document.getElementById('eventbar');
+    if (!bar) return;
+    const g = this.d.game;
+    const st = g.eventStatus();
+    if (!st) {
+      bar.hidden = true;
+      return;
+    }
+    const def = seasonDef(st.season);
+    bar.hidden = false;
+    bar.dataset.season = st.season;
+    const rush = g.rushState();
+    bar.classList.toggle('rush', !!rush?.active);
+    $('#ev-icon').textContent = def.emoji;
+    $('#ev-title').textContent = `${def.name} · ${def.tagline}`;
+    let sub: string;
+    if (rush) {
+      sub = rush.active ? `🔥 Jam ngabuburit! Sisa ${this.clock(rush.seconds)}` : `Ngabuburit berikutnya ${this.clock(rush.seconds)}`;
+    } else {
+      sub = 'THR: tip 2× · meja tambahan';
+    }
+    const next = st.next ? ` · ${st.served}/${st.next.at} sajian` : ' · semua hadiah tercapai';
+    $('#ev-sub').textContent = sub + next;
+    const claimable = st.milestones.filter((m) => m.reached && !m.claimed).length;
+    $('#ev-gift').textContent = claimable > 0 ? `🎁 ${claimable}` : '';
+  }
+
+  private eventCardHtml(): string {
+    const g = this.d.game;
+    const st = g.eventStatus();
+    if (!st) {
+      return `
+        <div class="section-title">Event musiman</div>
+        <div class="event-card idle">
+          <b>🌙 Ramadan dan 🎆 Lebaran</b>
+          <p>Event muncul otomatis mengikuti kalender Hijriah. Hadiah yang belum diambil saat event berakhir akan diberikan otomatis.</p>
+        </div>`;
+    }
+    const def = seasonDef(st.season);
+    const last = def.milestones[def.milestones.length - 1].at;
+    const rows = st.milestones
+      .map((m) => {
+        const prize = [m.stars ? `⭐ ${m.stars}` : '', m.decor ? 'Tema warung' : ''].filter(Boolean).join(' + ');
+        const btn = m.claimed
+          ? `<span class="badge">Diambil</span>`
+          : m.reached
+            ? `<button class="btn small" data-act="milestone" data-id="${m.index}">Ambil</button>`
+            : `<span class="badge lock">${st.served}/${m.at}</span>`;
+        return `
+          <div class="row ${m.claimed ? 'owned' : m.reached ? '' : 'locked'}">
+            <div class="ico">${m.decor ? '🎨' : '⭐'}</div>
+            <div class="info"><b>${m.label}</b><span>Hadiah: ${prize}</span></div>
+            ${btn}
+          </div>`;
+      })
+      .join('');
+    return `
+      <div class="section-title">Event ${def.name} sedang berlangsung</div>
+      <div class="event-card" data-season="${st.season}">
+        <div class="ev-head"><span class="ev-icon">${def.emoji}</span><div><b>${def.tagline}</b><small>${st.served} sajian event terjual</small></div></div>
+        <div class="bar"><i style="width:${Math.min(100, (st.served / last) * 100)}%"></i></div>
+        <ul>${def.rules.map((r) => `<li>${r}</li>`).join('')}</ul>
+      </div>
+      ${rows}`;
+  }
+
+  private eventIntro(season: SeasonId): HTMLElement {
+    const def = seasonDef(season);
+    return this.dialog(
+      `${def.emoji} Event ${def.name}!`,
+      `<p>${def.intro}</p><ul class="rules">${def.rules.map((r) => `<li>${r}</li>`).join('')}</ul>
+       <p class="small">Hadiah dari event ada di tab Toko. Event berakhir otomatis, dan hadiah yang belum diambil akan diberikan.</p>`,
+      [
+        {
+          label: 'Ayo mulai!',
+          primary: true,
+          onClick: () => {
+            this.d.game.markEventSeen();
+            this.d.save();
+          },
+        },
+      ],
+    );
   }
 
   // ---------- iklan ----------
@@ -450,6 +614,12 @@ export class UI {
     }
     const p = g.state.pendingIdle;
     if (p) this.queueModal(() => this.idleModal(p.money, p.seconds));
+    const ev = g.eventStatus();
+    if (ev && !ev.seen) this.queueModal(() => this.eventIntro(ev.season));
+    if (g.pendingSettled > 0) {
+      this.toast(`🎁 Hadiah event yang belum diambil diberikan otomatis: ⭐ +${g.pendingSettled}`);
+      g.pendingSettled = 0;
+    }
   }
 
   private idleModal(money: number, seconds: number): HTMLElement {
@@ -568,6 +738,7 @@ export class UI {
     const t = document.createElement('div');
     t.className = 'toast';
     t.textContent = text;
+    while (this.toasts.children.length >= 3) this.toasts.firstElementChild?.remove(); // maksimal 3 toast di layar
     this.toasts.appendChild(t);
     setTimeout(() => t.remove(), 2600);
   }
