@@ -1,5 +1,6 @@
 import './style.css';
 import { simulatedAds } from './ads';
+import { AudioManager } from './audio';
 import type { SeasonId } from './game/config';
 import { Game } from './game/engine';
 import { loadState, saveState, type KV } from './game/state';
@@ -30,9 +31,16 @@ const game = new Game({ state: loadState(kv, Date.now()), emit: sink.emit, seaso
 
 const save = () => saveState(kv, game.state, Date.now());
 
+const audio = new AudioManager(kv);
+// Browser hanya mengizinkan suara setelah gestur pemain: buka kunci pada ketukan pertama
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio, { passive: true });
+window.addEventListener('keydown', unlockAudio, { passive: true });
+
 const ui = new UI({
   game,
   ads: simulatedAds,
+  audio,
   save,
   reset: () => {
     window.removeEventListener('pagehide', save);
@@ -67,6 +75,7 @@ requestAnimationFrame(loop);
 // Simpan saat tab disembunyikan atau ditutup
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) save();
+  audio.visibilityChanged();
 });
 window.addEventListener('pagehide', save);
 
@@ -78,4 +87,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 // Untuk debugging di konsol dan pengujian otomatis
-(window as unknown as { __game: Game }).__game = game;
+Object.assign(window, { __game: game, __audio: audio });

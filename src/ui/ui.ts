@@ -1,4 +1,5 @@
 import { AdService } from '../ads';
+import type { AudioManager } from '../audio';
 import {
   AD_STARS,
   CHARACTERS,
@@ -24,6 +25,7 @@ type Tab = 'warung' | 'upgrade' | 'menu' | 'cerita' | 'toko';
 export interface UIDeps {
   game: Game;
   ads: AdService;
+  audio: AudioManager;
   save: () => void;
   reset: () => void;
 }
@@ -53,6 +55,8 @@ export class UI {
     this.renderTab();
     this.refreshHud();
     this.applyTheme();
+    this.bindSound();
+    this.d.audio.setTheme(this.d.game.season);
     this.startupModals();
   }
 
@@ -62,8 +66,11 @@ export class UI {
     switch (e.type) {
       case 'spawn':
         this.syncCards();
+        this.d.audio.spawn();
         break;
       case 'tap': {
+        const c = this.d.game.queue.find((x) => x.id === e.customerId);
+        this.d.audio.tap(c ? c.progress - 1 : 0);
         const el = this.cards.get(e.customerId);
         if (el) {
           el.classList.remove('bump');
@@ -76,19 +83,24 @@ export class UI {
       case 'serve':
         this.floatText(e.customerId, `+${rp(e.net)}${e.tip > 0 ? ' 💛' : ''}`, e.tip > 0 ? 'tip' : '');
         this.removeCard(e.customerId, 'served');
+        this.d.audio.serve(e.tip > 0, e.auto);
         break;
       case 'leave':
         this.removeCard(e.customerId, 'left');
+        this.d.audio.leave();
         break;
       case 'stage':
+        this.d.audio.stage();
         this.queueModal(() => this.stageModal(e.stage));
         this.applyTheme();
         break;
       case 'story':
+        this.d.audio.story();
         this.toast(`💬 Cerita baru dari ${CHARACTERS.find((c) => c.id === e.charId)!.name}! Cek tab Cerita.`);
         break;
       case 'season':
         this.applyTheme();
+        this.d.audio.setTheme(e.season);
         if (e.season) {
           const st = this.d.game.eventStatus();
           if (st && !st.seen) this.queueModal(() => this.eventIntro(e.season!));
@@ -98,13 +110,16 @@ export class UI {
         this.renderTab();
         break;
       case 'rush':
+        if (e.active) this.d.audio.rush();
         this.toast(e.active ? '🌇 Jam ngabuburit! Pelanggan membludak selama 45 detik.' : '🕌 Adzan magrib berkumandang. Selamat berbuka!');
         this.refreshEventBar();
         break;
       case 'buka':
+        this.d.audio.buka();
         if (e.bonus > 0) this.toast(`🌙 Bonus buka puasa +${rp(e.bonus)}`);
         break;
       case 'settled':
+        this.d.audio.reward();
         this.toast(`🎁 Hadiah event diambil otomatis: ⭐ +${e.stars}`);
         break;
       case 'changed':
@@ -164,6 +179,7 @@ export class UI {
     $('#tabs').addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-tab]');
       if (!b) return;
+      this.d.audio.click();
       this.tab = b.dataset.tab as Tab;
       document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
       this.renderTab();
@@ -311,6 +327,9 @@ export class UI {
         return;
       }
       if (!r.ok && 'reason' in r && r.reason) this.toast(r.reason);
+      if (!r.ok) this.d.audio.error();
+      else if (act === 'mission' || act === 'milestone') this.d.audio.reward();
+      else this.d.audio.buy();
       if (act === 'decor') this.applyTheme();
       this.d.save();
     });
@@ -564,6 +583,7 @@ export class UI {
 
   private eventIntro(season: SeasonId): HTMLElement {
     const def = seasonDef(season);
+    this.d.audio.eventStart(season);
     return this.dialog(
       `${def.emoji} Event ${def.name}!`,
       `<p>${def.intro}</p><ul class="rules">${def.rules.map((r) => `<li>${r}</li>`).join('')}</ul>
@@ -591,7 +611,10 @@ export class UI {
       if (!watched) return false;
       const r = this.d.game.rewardAd(kind);
       if (!r.ok) this.toast(r.reason);
-      else if (kind === 'stars') this.toast(`⭐ +${AD_STARS} Bintang. Terima kasih!`);
+      else if (kind === 'stars') {
+        this.d.audio.reward();
+        this.toast(`⭐ +${AD_STARS} Bintang. Terima kasih!`);
+      }
       this.d.save();
       return r.ok;
     } finally {
@@ -634,6 +657,7 @@ export class UI {
           primary: true,
           onClick: () => {
             g.collectIdle(1);
+            this.d.audio.coins();
             this.d.save();
           },
         },
@@ -643,6 +667,7 @@ export class UI {
                 label: `📺 Tonton iklan, ambil ${rp(money * 2)} (2×)`,
                 onClick: async () => {
                   const okAd = await this.watchAd('idle2x');
+                  if (okAd) this.d.audio.coins();
                   if (!okAd && g.state.pendingIdle) {
                     // iklan dilewati: tetap beri hasil normal, tanpa menghukum pemain
                     g.collectIdle(1);
@@ -671,11 +696,30 @@ export class UI {
     ]);
   }
 
+  private bindSound(): void {
+    const btn = $('#sound');
+    const update = () => {
+      const on = this.d.audio.anyOn;
+      btn.textContent = on ? '🔊' : '🔇';
+      btn.setAttribute('aria-label', on ? 'Matikan suara' : 'Nyalakan suara');
+    };
+    update();
+    this.d.audio.onPrefsChange(update);
+    btn.addEventListener('click', () => {
+      this.d.audio.unlock();
+      this.d.audio.toggleAll();
+      this.d.audio.click();
+    });
+  }
+
   private settingsModal(): void {
-    this.queueModal(() =>
-      this.dialog(
+    this.queueModal(() => {
+      const a = this.d.audio;
+      const el = this.dialog(
         '⚙️ Pengaturan',
-        `<p class="small">Progres tersimpan otomatis di perangkat ini.</p>
+        `<label class="toggle"><input type="checkbox" id="opt-sfx" ${a.prefs.sfx ? 'checked' : ''}><span>🔔 Efek suara</span></label>
+         <label class="toggle"><input type="checkbox" id="opt-music" ${a.prefs.music ? 'checked' : ''}><span>🎵 Musik latar</span></label>
+         <p class="small">Progres tersimpan otomatis di perangkat ini.</p>
          <p class="small">Dari Nol v0.1 · iklan di versi web hanya simulasi.</p>`,
         [
           { label: 'Tutup', primary: true, onClick: () => {} },
@@ -690,8 +734,18 @@ export class UI {
             },
           },
         ],
-      ),
-    );
+      );
+      $<HTMLInputElement>('#opt-sfx', el).addEventListener('change', (ev) => {
+        a.unlock();
+        a.setSfx((ev.target as HTMLInputElement).checked);
+        a.click();
+      });
+      $<HTMLInputElement>('#opt-music', el).addEventListener('change', (ev) => {
+        a.unlock();
+        a.setMusic((ev.target as HTMLInputElement).checked);
+      });
+      return el;
+    });
   }
 
   private queueModal(make: () => HTMLElement): void {
@@ -722,6 +776,7 @@ export class UI {
       btn.className = `btn${b.primary ? '' : ' ghost'}${b.danger ? ' danger' : ''}`;
       btn.textContent = b.label;
       btn.addEventListener('click', async () => {
+        this.d.audio.click();
         btn.disabled = true;
         await b.onClick();
         wrap.remove();
