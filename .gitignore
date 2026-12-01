@@ -2,3 +2,8 @@ node_modules
 dist
 *.log
 .DS_Store
+
+# Android: rahasia penandatanganan tidak boleh masuk repo
+*.keystore
+*.jks
+android/keystore.properties

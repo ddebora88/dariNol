@@ -1,4 +1,4 @@
-import { AdService } from '../ads';
+import { adsMode, type AdService } from '../ads';
 import type { AudioManager } from '../audio';
 import {
   AD_STARS,
@@ -601,6 +601,22 @@ export class UI {
     );
   }
 
+  /** Tombol kembali Android. Mengembalikan true jika sudah ditangani. */
+  handleBack(): boolean {
+    const overlay = this.modalRoot.querySelector('.overlay');
+    if (overlay) {
+      // Iklan tidak boleh ditutup paksa; dialog lain ditutup lewat tombol utamanya
+      if (!overlay.querySelector('.ad')) overlay.querySelector<HTMLButtonElement>('.actions .btn:not(.danger)')?.click();
+      return true;
+    }
+    if (this.tab !== 'warung') {
+      this.d.audio.click();
+      this.switchTab('warung');
+      return true;
+    }
+    return false;
+  }
+
   // ---------- iklan ----------
 
   private async watchAd(kind: 'stars' | 'idle2x'): Promise<boolean> {
@@ -608,7 +624,10 @@ export class UI {
     this.adBusy = true;
     try {
       const watched = await this.d.ads.showRewardedAd();
-      if (!watched) return false;
+      if (!watched) {
+        this.toast('Iklan belum tersedia atau dilewati, jadi belum ada hadiah. Coba lagi nanti.');
+        return false;
+      }
       const r = this.d.game.rewardAd(kind);
       if (!r.ok) this.toast(r.reason);
       else if (kind === 'stars') {
@@ -720,7 +739,7 @@ export class UI {
         `<label class="toggle"><input type="checkbox" id="opt-sfx" ${a.prefs.sfx ? 'checked' : ''}><span>🔔 Efek suara</span></label>
          <label class="toggle"><input type="checkbox" id="opt-music" ${a.prefs.music ? 'checked' : ''}><span>🎵 Musik latar</span></label>
          <p class="small">Progres tersimpan otomatis di perangkat ini.</p>
-         <p class="small">Dari Nol v0.1 · iklan di versi web hanya simulasi.</p>`,
+         <p class="small">Dari Nol v0.1${adsMode === 'simulated' ? ' · iklan di versi web hanya simulasi.' : adsMode === 'test' ? ' · mode iklan uji.' : ''}</p>`,
         [
           { label: 'Tutup', primary: true, onClick: () => {} },
           {

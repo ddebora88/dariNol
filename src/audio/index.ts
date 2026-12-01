@@ -121,8 +121,13 @@ export class AudioManager {
 
   /** Dipanggil saat tab disembunyikan atau ditampilkan kembali. */
   visibilityChanged(): void {
+    this.setBackground(document.hidden);
+  }
+
+  /** Aplikasi masuk/keluar latar belakang (di Android lewat siklus aplikasi, di web lewat visibilitas tab). */
+  setBackground(background: boolean): void {
     if (!this.ctx) return;
-    if (document.hidden) {
+    if (background) {
       this.music?.stop();
       void this.ctx.suspend().catch(() => {});
     } else {

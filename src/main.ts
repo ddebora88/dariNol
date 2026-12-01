@@ -1,9 +1,10 @@
 import './style.css';
-import { simulatedAds } from './ads';
+import { createAds } from './ads';
 import { AudioManager } from './audio';
 import type { SeasonId } from './game/config';
 import { Game } from './game/engine';
 import { loadState, saveState, type KV } from './game/state';
+import { initNative, isNative } from './native';
 import { UI, createEventSink } from './ui/ui';
 
 function storage(): KV | null {
@@ -39,7 +40,7 @@ window.addEventListener('keydown', unlockAudio, { passive: true });
 
 const ui = new UI({
   game,
-  ads: simulatedAds,
+  ads: createAds(),
   audio,
   save,
   reset: () => {
@@ -79,8 +80,19 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', save);
 
-// Offline (PWA)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Aplikasi Android: tombol kembali dan siklus hidup (di web tidak melakukan apa-apa)
+initNative({
+  back: () => ui.handleBack(),
+  toast: (t) => ui.toast(t),
+  background: () => {
+    save();
+    audio.setBackground(true);
+  },
+  foreground: () => audio.setBackground(false),
+});
+
+// Offline (PWA). Di aplikasi Android semua berkas sudah ada di dalam paket, jadi tidak perlu service worker.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNative()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });

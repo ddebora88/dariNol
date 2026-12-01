@@ -1,0 +1,24 @@
+{
+  "appId": "io.github.ddebora88.darinol",
+  "appName": "Dari Nol",
+  "webDir": "dist",
+  "backgroundColor": "#fff4e0",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#fff4e0"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 300,
+      "launchAutoHide": true,
+      "backgroundColor": "#fff4e0",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "LIGHT",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
