@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Mengompilasi kode Core (tanpa Unity) dengan profil yang sama seperti Unity 6:
+    .NET Standard 2.1 dan C# 9. Tujuannya memastikan Core bisa dites di luar editor.
+    Sumber kode TIDAK disalin: berkas dibaca langsung dari Assets/Scripts/Core.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>DariNol.Core</AssemblyName>
+    <RootNamespace>DariNol.Core</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/**/*.cs" LinkBase="Core" />
+  </ItemGroup>
+</Project>

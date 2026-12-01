@@ -1,0 +1,357 @@
+using System;
+using System.Collections.Generic;
+
+namespace DariNol.Core
+{
+    // Semua data dan angka keseimbangan game ada di sini supaya mudah diubah tanpa menyentuh logika.
+
+    public enum UpgradeKind { Alat, Bumbu, Etalase, Karyawan }
+
+    public enum Season { None, Ramadan, Lebaran }
+
+    public sealed class Stage
+    {
+        public int Id;
+        public string Name;
+        /// <summary>Omzet kumulatif yang dibutuhkan untuk MASUK ke tahap ini.</summary>
+        public long OmzetNeeded;
+        public string Intro;
+    }
+
+    public sealed class MenuItem
+    {
+        public string Id;
+        public string Name;
+        public Season Season;      // None = menu tetap
+        public int Stage;          // tahap minimal untuk dibuka
+        public int Price;          // harga jual dasar
+        public int Cost;           // modal per porsi
+        public int Taps;           // ketukan untuk menyiapkan (1-3)
+        public long UnlockCost;    // biaya membuka resep
+    }
+
+    public sealed class UpgradeDef
+    {
+        public UpgradeKind Kind;
+        public string Name;
+        public int MaxLevel;
+        public int MinStage;
+        public double BaseCost;
+        public double Growth;      // pengali biaya per level
+        public long[] Costs;       // jika ada, menimpa BaseCost/Growth
+        public Func<int, string> Describe;
+    }
+
+    public sealed class Story
+    {
+        public int At;             // ambang keakraban
+        public string Text;
+    }
+
+    public sealed class Character
+    {
+        public string Id;
+        public string Name;
+        public string Role;
+        public int Stage;          // muncul mulai tahap
+        public Season Season;      // None = datang kapan saja; selain itu hanya saat event
+        public string Fav;         // menu favorit
+        public Story[] Stories;
+    }
+
+    public sealed class DecorTheme
+    {
+        public string Id;
+        public string Name;
+        public int Cost;           // Bintang
+        public bool EventOnly;     // hanya didapat sebagai hadiah event
+    }
+
+    public sealed class MissionDef
+    {
+        public string Id;
+        public string Name;
+        public int Target;
+        public int Reward;         // Bintang
+        public string Stat;        // "served" | "upgrades" | "tipped"
+    }
+
+    public sealed class Milestone
+    {
+        public int At;             // jumlah sajian event yang terjual
+        public int Stars;
+        public string Decor;       // id tema; jika sudah dimiliki diganti Bintang
+        public string Label;
+    }
+
+    public sealed class SeasonDef
+    {
+        public Season Id;
+        public string Name;
+        public string Tagline;
+        public string Intro;
+        public string[] Rules;
+        public Milestone[] Milestones;
+    }
+
+    public static class Cfg
+    {
+        // ---------- konstanta ekonomi ----------
+        public const double PriceGrowth = 1.1;        // harga jual naik ~1,10x per level bumbu
+        public const double TapBonus = 0.1;           // tiap level alat menambah 10% kemajuan per ketukan
+        public const double KaryawanBaseInterval = 12; // detik per porsi untuk karyawan level 1
+        public const int MaxSlots = 6;
+        public const double BasePatience = 28;        // detik
+        public const int IdleBaseHours = 4;
+        public const int IdleMaxLevel = 4;            // +1 jam per level (dengan Bintang)
+        public const double IdleFactor = 0.3;         // hasil idle = 30% dari bermain aktif
+        public const int IdleCapCost = 15;            // Bintang per level
+        public const int MaxAdsPerDay = 10;
+        public const int AdStars = 3;
+        public const int StageUpStars = 10;
+
+        // ---------- event ----------
+        public const double RushFirstDelay = 45;      // detik sampai ngabuburit pertama
+        public const double RushDuration = 45;
+        public const double RushCooldown = 150;
+        public const double BukaBonus = 0.25;         // bonus buka puasa = 25% dari laba selama rush
+        public const double RushArrival = 0.5;        // jeda pelanggan jadi setengah saat ngabuburit
+        public const double LebaranArrival = 0.75;
+        public const double LebaranTipMult = 2;       // THR: tip dua kali lipat
+        public const int LebaranExtraSlots = 1;
+
+        public static double KaryawanInterval(int level)
+        {
+            return KaryawanBaseInterval / (1 + 0.1 * (level - 1));
+        }
+
+        public static readonly Stage[] Stages =
+        {
+            new Stage { Id = 1, Name = "Gerobak Gorengan", OmzetNeeded = 0,
+                Intro = "Kantor tutup, pesangon tipis. Tapi gerobak bekas Pak RT masih bagus, dan wajan di dapur belum pensiun. Modal kecil, semangat besar. Dari nol, kita mulai!" },
+            new Stage { Id = 2, Name = "Warung Tenda", OmzetNeeded = 500000,
+                Intro = "Pelanggan mulai hafal suara wajanmu. Ada yang minta kopi, ada yang minta es teh. Saatnya pasang tenda dan tambah menu minuman." },
+            new Stage { Id = 3, Name = "Warung Permanen", OmzetNeeded = 5000000,
+                Intro = "Tidak perlu bongkar pasang lagi! Warung berdinding sendiri, lengkap dengan nasi dan lauk. Waktunya cari satu orang yang bisa dipercaya untuk membantu." },
+            new Stage { Id = 4, Name = "Rumah Makan", OmzetNeeded = 50000000,
+                Intro = "Dulu cuma gerobak, sekarang orang antre dari luar pintu. Resep-resep daerah masuk ke daftar menu. Ibu pasti bangga." },
+            new Stage { Id = 5, Name = "Jaringan Cabang", OmzetNeeded = 500000000,
+                Intro = "Dari gerobak ke jaringan. Cabang di kota lain sedang disiapkan (segera hadir). Terima kasih sudah ikut dari nol." },
+        };
+
+        static MenuItem M(string id, string name, int stage, int price, int cost, int taps, long unlock)
+        {
+            return new MenuItem { Id = id, Name = name, Season = Season.None, Stage = stage, Price = price, Cost = cost, Taps = taps, UnlockCost = unlock };
+        }
+
+        static MenuItem E(string id, string name, Season s, int price, int cost, int taps)
+        {
+            return new MenuItem { Id = id, Name = name, Season = s, Stage = 1, Price = price, Cost = cost, Taps = taps, UnlockCost = 0 };
+        }
+
+        public static readonly MenuItem[] Menu =
+        {
+            M("bakwan", "Bakwan", 1, 2000, 1000, 1, 0),
+            M("mendoan", "Tempe Mendoan", 1, 3000, 1400, 1, 15000),
+            M("pisgor", "Pisang Goreng", 1, 4000, 1800, 2, 40000),
+            M("esteh", "Es Teh Manis", 2, 4000, 1000, 1, 120000),
+            M("kopi", "Kopi Tubruk", 2, 6000, 1800, 2, 300000),
+            M("mie", "Mie Rebus", 2, 10000, 4000, 2, 800000),
+            M("nasgor", "Nasi Goreng", 3, 18000, 7000, 3, 2500000),
+            M("penyet", "Ayam Penyet", 3, 22000, 9000, 3, 5000000),
+            M("soto", "Soto Ayam", 3, 20000, 8000, 3, 8000000),
+            M("gudeg", "Gudeg Jogja", 4, 30000, 12000, 3, 25000000),
+            M("rawon", "Rawon", 4, 32000, 13000, 3, 40000000),
+            M("rendang", "Nasi Rendang", 4, 38000, 16000, 3, 70000000),
+        };
+
+        /// <summary>Menu khusus event: gratis selama event berlangsung, tersedia di semua tahap.</summary>
+        public static readonly MenuItem[] EventMenu =
+        {
+            E("kolak", "Kolak Pisang", Season.Ramadan, 5000, 2000, 1),
+            E("cendol", "Es Cendol", Season.Ramadan, 6000, 2000, 1),
+            E("esbuah", "Es Buah Segar", Season.Ramadan, 8000, 3000, 2),
+            E("opor", "Ketupat Opor", Season.Lebaran, 25000, 9000, 3),
+            E("nastar", "Kue Nastar", Season.Lebaran, 12000, 4000, 1),
+            E("lapis", "Lapis Legit", Season.Lebaran, 18000, 7000, 2),
+        };
+
+        public static MenuItem FindMenu(string id)
+        {
+            foreach (var m in Menu) if (m.Id == id) return m;
+            foreach (var m in EventMenu) if (m.Id == id) return m;
+            return null;
+        }
+
+        public static bool IsEventMenu(string id)
+        {
+            foreach (var m in EventMenu) if (m.Id == id) return true;
+            return false;
+        }
+
+        public static List<MenuItem> EventMenuFor(Season s)
+        {
+            var list = new List<MenuItem>();
+            if (s == Season.None) return list;
+            foreach (var m in EventMenu) if (m.Season == s) list.Add(m);
+            return list;
+        }
+
+        static string Comma(double v, string fmt)
+        {
+            return v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+        }
+
+        public static readonly UpgradeDef[] Upgrades =
+        {
+            new UpgradeDef
+            {
+                Kind = UpgradeKind.Alat, Name = "Alat Masak", MaxLevel = 30, MinStage = 1, BaseCost = 8000, Growth = 1.15,
+                Describe = l => "Memasak lebih cepat: +" + (l * 10) + "% kemajuan per ketukan",
+            },
+            new UpgradeDef
+            {
+                Kind = UpgradeKind.Bumbu, Name = "Bumbu Rahasia", MaxLevel = 20, MinStage = 1, BaseCost = 15000, Growth = 1.15,
+                Describe = l =>
+                {
+                    double m = Math.Pow(PriceGrowth, l);
+                    return "Harga jual x" + (m < 10 ? Comma(m, "0.00") : ((long)Math.Round(m)).ToString());
+                },
+            },
+            new UpgradeDef
+            {
+                Kind = UpgradeKind.Etalase, Name = "Etalase & Meja", MaxLevel = 5, MinStage = 1, BaseCost = 0, Growth = 1,
+                Costs = new long[] { 30000, 400000, 5000000, 60000000, 400000000 },
+                Describe = l => Math.Min(6, 1 + l) + " pelanggan bisa dilayani sekaligus",
+            },
+            new UpgradeDef
+            {
+                Kind = UpgradeKind.Karyawan, Name = "Karyawan", MaxLevel = 20, MinStage = 3, BaseCost = 1500000, Growth = 1.2,
+                Describe = l => l == 0
+                    ? "Melayani otomatis dan tetap berjualan saat game ditutup"
+                    : "Melayani 1 pelanggan tiap " + Comma(KaryawanInterval(l), "0.0") + " detik",
+            },
+        };
+
+        public static UpgradeDef FindUpgrade(UpgradeKind k)
+        {
+            foreach (var u in Upgrades) if (u.Kind == k) return u;
+            return null;
+        }
+
+        static Story S(int at, string text) { return new Story { At = at, Text = text }; }
+
+        public static readonly Character[] Characters =
+        {
+            new Character { Id = "dedi", Name = "Bang Dedi", Role = "Driver ojol", Stage = 1, Fav = "bakwan", Stories = new[] {
+                S(3, "Bang Dedi parkir motornya miring: \"Bakwan dua, Mbak/Mas. Cepetan ya, orderan lagi rame!\""),
+                S(10, "\"Dulu saya juga kena PHK, jadi ojol deh. Awalnya malu, sekarang malah punya langganan di mana-mana.\""),
+                S(25, "\"Kalau nanti buka cabang, saya jadi tukang antar pertama ya. Gratis ongkir buat gorengan sendiri!\"") } },
+            new Character { Id = "rini", Name = "Rini", Role = "Mahasiswa semester akhir", Stage = 1, Fav = "mendoan", Stories = new[] {
+                S(3, "Rini mengetik di laptop sambil menunggu: \"Mendoannya jangan terlalu garing, ya. Skripsi bikin lapar.\""),
+                S(10, "\"Revisi ketiga, Kak. Tapi tiap makan mendoan di sini rasanya dosen pembimbing jadi lebih sabar.\""),
+                S(25, "\"Aku lulus! Traktiran pertama dari gaji pertamaku nanti di sini, janji.\"") } },
+            new Character { Id = "hadi", Name = "Pak Hadi", Role = "Pegawai kantoran", Stage = 2, Fav = "kopi", Stories = new[] {
+                S(3, "Pak Hadi merapikan dasi: \"Kopi tubruk satu. Jangan pakai gula, hidup sudah cukup manis.\""),
+                S(10, "\"Kantor lagi efisiensi. Saya jadi sering mampir sini, lebih tenang daripada rapat.\""),
+                S(25, "\"Kalau saya dirumahkan, boleh nggak nyuci piring di sini? Bercanda... tapi serius juga sedikit.\"") } },
+            new Character { Id = "tini", Name = "Bu Tini", Role = "Ketua arisan RT", Stage = 2, Fav = "esteh", Stories = new[] {
+                S(3, "Bu Tini datang bersama rombongan: \"Es teh sepuluh! Arisan kali ini tuan rumahnya kamu, Nak.\""),
+                S(10, "\"Resep sambal Ibu itu rahasia keluarga lho. Tapi buat kamu, boleh Ibu bocorkan satu bahan.\""),
+                S(25, "\"Semua ibu-ibu sudah bilang: warungmu paling enak di RT ini. Kami bangga.\"") } },
+            new Character { Id = "joko", Name = "Joko", Role = "Anak kos, gamer begadang", Stage = 3, Fav = "mie", Stories = new[] {
+                S(3, "Joko menguap lebar: \"Mie rebus ya. Semalam push rank, sekarang push perut.\""),
+                S(10, "\"Dompet tanggal tua itu nyata. Tapi warung ini nggak pernah bikin saya merasa miskin.\""),
+                S(25, "\"Saya mau bikin game tentang warung ini. Kalau laku, saya traktir satu RT!\"") } },
+            new Character { Id = "slamet", Name = "Pak Slamet", Role = "Satpam komplek", Stage = 3, Fav = "nasgor", Stories = new[] {
+                S(3, "Pak Slamet menepuk perut: \"Nasi goreng satu, pedas. Sudah patroli keliling, sekarang giliran perut.\""),
+                S(10, "\"Dua puluh tahun jaga malam. Warung yang buka sampai larut itu penyelamat kami.\""),
+                S(25, "\"Tenang, warungmu aman. Saya yang jaga. Bayarannya nasi goreng, deal?\"") } },
+            new Character { Id = "soleh", Name = "Pak Haji Soleh", Role = "Takmir masjid", Stage = 1, Season = Season.Ramadan, Fav = "kolak", Stories = new[] {
+                S(3, "Pak Haji Soleh tersenyum: \"Kolaknya manis, Nak. Sebelum azan nanti, Bapak mau bawa sepuluh bungkus untuk jamaah.\""),
+                S(8, "\"Rezeki itu kalau dibagi malah bertambah. Kamu sudah buktikan sendiri dari gerobak kecil ini.\""),
+                S(15, "\"Tahun depan, Bapak mau minta kamu jadi penyedia takjil tetap masjid. Insyaallah, ya.\"") } },
+            new Character { Id = "bayu", Name = "Mas Bayu", Role = "Perantau yang pulang kampung", Stage = 1, Season = Season.Lebaran, Fav = "opor", Stories = new[] {
+                S(3, "Mas Bayu turun dari bus sambil menenteng koper: \"Akhirnya sampai! Opor di sini rasanya persis masakan ibu.\""),
+                S(6, "\"Setahun merantau, rasanya kangen sama hal-hal kecil. Termasuk suara wajan warung ini.\""),
+                S(12, "\"Tahun depan saya pulang bawa cerita besar. Dan kamu, bawa warung yang lebih besar lagi, ya!\"") } },
+        };
+
+        public static Character FindCharacter(string id)
+        {
+            foreach (var c in Characters) if (c.Id == id) return c;
+            return null;
+        }
+
+        public static readonly DecorTheme[] Decor =
+        {
+            new DecorTheme { Id = "biasa", Name = "Klasik", Cost = 0 },
+            new DecorTheme { Id = "lebaran", Name = "Lebaran", Cost = 30 },
+            new DecorTheme { Id = "retro", Name = "Retro 90-an", Cost = 30 },
+            new DecorTheme { Id = "kafe", Name = "Kafe Kekinian", Cost = 50 },
+            new DecorTheme { Id = "ramadan", Name = "Malam Ramadan", Cost = 0, EventOnly = true },
+        };
+
+        public static DecorTheme FindDecor(string id)
+        {
+            foreach (var d in Decor) if (d.Id == id) return d;
+            return null;
+        }
+
+        public static readonly MissionDef[] Missions =
+        {
+            new MissionDef { Id = "layani", Name = "Layani 20 pelanggan", Target = 20, Reward = 5, Stat = "served" },
+            new MissionDef { Id = "tip", Name = "Dapat tip dari 8 pelanggan", Target = 8, Reward = 5, Stat = "tipped" },
+            new MissionDef { Id = "upgrade", Name = "Beli 2 upgrade atau resep", Target = 2, Reward = 5, Stat = "upgrades" },
+        };
+
+        public static readonly SeasonDef[] Seasons =
+        {
+            new SeasonDef
+            {
+                Id = Season.Ramadan, Name = "Ramadan", Tagline = "Ngabuburit",
+                Intro = "Bulan Ramadan tiba. Menjelang magrib, orang-orang ngabuburit mencari takjil, dan gerobakmu jadi tujuan. Menu takjil dibuka gratis selama sebulan penuh.",
+                Rules = new[]
+                {
+                    "Menu takjil (kolak, es cendol, es buah) muncul di semua tahap.",
+                    "Setiap beberapa menit datang jam ngabuburit: pelanggan datang dua kali lebih cepat selama 45 detik.",
+                    "Setelah ngabuburit selesai, kamu dapat bonus buka puasa 25% dari laba selama rush.",
+                },
+                Milestones = new[]
+                {
+                    new Milestone { At = 20, Stars = 3, Label = "20 takjil terjual" },
+                    new Milestone { At = 60, Stars = 5, Label = "60 takjil terjual" },
+                    new Milestone { At = 120, Stars = 8, Label = "120 takjil terjual" },
+                    new Milestone { At = 200, Decor = "ramadan", Label = "200 takjil terjual: Tema Ramadan" },
+                    new Milestone { At = 300, Stars = 15, Label = "300 takjil terjual" },
+                },
+            },
+            new SeasonDef
+            {
+                Id = Season.Lebaran, Name = "Lebaran", Tagline = "Open House",
+                Intro = "Selamat Hari Raya! Warungmu ramai tamu dan perantau yang pulang kampung. Selama seminggu, menu Lebaran dibuka gratis dan tip yang dibawa pelanggan dua kali lebih besar.",
+                Rules = new[]
+                {
+                    "Menu Lebaran (ketupat opor, nastar, lapis legit) muncul di semua tahap.",
+                    "THR: tip dari pelanggan dua kali lebih besar.",
+                    "Ada satu meja tambahan untuk tamu, dan pelanggan datang lebih sering.",
+                },
+                Milestones = new[]
+                {
+                    new Milestone { At = 15, Stars = 3, Label = "15 sajian Lebaran terjual" },
+                    new Milestone { At = 40, Stars = 5, Label = "40 sajian Lebaran terjual" },
+                    new Milestone { At = 80, Stars = 8, Label = "80 sajian Lebaran terjual" },
+                    new Milestone { At = 130, Decor = "lebaran", Label = "130 sajian terjual: Tema Lebaran" },
+                },
+            },
+        };
+
+        public static SeasonDef FindSeason(Season s)
+        {
+            foreach (var d in Seasons) if (d.Id == s) return d;
+            return null;
+        }
+
+        public const string Prologue = "Kantor tutup, pesangon tipis. Tapi gerobak bekas Pak RT masih bagus, dan wajan di dapur belum pensiun. Modal kecil, semangat besar. Dari nol, kita mulai!";
+    }
+}

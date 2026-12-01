@@ -1,8 +1,8 @@
-# Dari Nol 🛒
+# Dari Nol
 
-Game simulasi usaha kecil yang santai. Mulai dari **gerobak gorengan**, tumbuh jadi warung, rumah makan, sampai jaringan cabang. Tidak ada kalah, tidak ada gacha, tidak ada iklan paksa.
+Game simulasi usaha kecil yang santai, dibuat dengan **Unity 6 (LTS)**. Mulai dari **gerobak gorengan**, tumbuh jadi warung, rumah makan, sampai jaringan cabang. Tidak ada kalah, tidak ada gacha, tidak ada iklan paksa.
 
-Dibuat untuk HP kelas menengah ke bawah: seluruh game **±19 KB gzip**, bisa dimainkan **offline** (PWA), dan tersimpan otomatis di perangkat.
+> **Status verifikasi — baca dulu.** Logika game (ekonomi, pelanggan, event, penyimpanan, sintesis audio) sudah **dites sungguhan**: 63 tes NUnit lolos dan pemetaan simpanan diuji dengan state permainan nyata. Lapisan Unity (UI, gambar, pemutar audio, skrip editor) **belum pernah dijalankan di Unity**: tidak ada Unity Editor di lingkungan pengembangan, jadi kodenya hanya dikompilasi terhadap stub API Unity buatan tangan. Anggap pembukaan pertama di Unity sebagai uji pertama: kemungkinan ada galat kecil atau tampilan yang perlu disetel. Lihat [Bagian "Belum teruji"](#belum-teruji).
 
 ## Cara main
 
@@ -12,81 +12,79 @@ Dibuat untuk HP kelas menengah ke bawah: seluruh game **±19 KB gzip**, bisa dim
 - **Karyawan** (tahap 3) melayani otomatis dan tetap berjualan saat game ditutup (hasil idle, maks. 4 jam).
 - Kenali **pelanggan langganan** dan buka cerita mereka. Selesaikan **misi harian** untuk Bintang.
 
-## Event musiman
+### Event musiman
 
-Event muncul **otomatis** mengikuti kalender Hijriah (tanggalnya dihitung dengan `Intl`, jadi tidak perlu diubah tiap tahun) dan berakhir sendiri. Progres dan hadiah dihitung per tahun.
+Event muncul **otomatis** mengikuti kalender Hijriah (dihitung dengan `UmAlQuraCalendar`, jadi tidak perlu diubah tiap tahun) dan berakhir sendiri. Progres dan hadiah dihitung per tahun Hijriah.
 
-| | 🌙 Ramadan (bulan 9) | 🎆 Lebaran (1–7 Syawal) |
+| | Ramadan (bulan 9) | Lebaran (1–7 Syawal) |
 | --- | --- | --- |
 | Menu | Kolak, Es Cendol, Es Buah (gratis, semua tahap) | Ketupat Opor, Nastar, Lapis Legit (gratis, semua tahap) |
 | Aturan khusus | **Ngabuburit**: tiap ±3 menit, 45 detik pelanggan datang 2× lebih cepat, lalu **bonus buka puasa** 25% dari laba rush | **THR**: tip 2× lebih besar, 1 meja tambahan, pelanggan lebih sering |
 | Karakter | Pak Haji Soleh (takmir masjid) | Mas Bayu (perantau pulang kampung) |
-| Hadiah | 5 milestone sajian terjual, termasuk tema **Malam Ramadan** (hadiah saja, tidak bisa dibeli) | 4 milestone sajian terjual, termasuk tema Lebaran |
+| Hadiah | 5 milestone, termasuk tema **Malam Ramadan** (hanya dari hadiah) | 4 milestone, termasuk tema Lebaran |
 
-Hadiah yang tercapai tapi belum diambil diberikan otomatis saat event berakhir, jadi pemain yang tidak sempat membuka game tidak rugi.
+Hadiah yang tercapai tapi belum diambil diberikan otomatis saat event berakhir. Awal Ramadan dan Idul Fitri di Indonesia ditetapkan lewat sidang isbat dan bisa berbeda satu hari dari kalender Umm al-Qura; selisih itu dianggap wajar untuk sebuah event game.
 
-Untuk mencoba di luar musimnya, tambahkan parameter di alamat: `?event=ramadan`, `?event=lebaran`, atau `?event=off`. Progres mode pratinjau disimpan terpisah dari event sungguhan, tapi hadiahnya tetap masuk ke save.
+## Membuka project
 
-> Awal Ramadan dan Idul Fitri di Indonesia ditetapkan lewat sidang isbat dan bisa berbeda satu hari dari kalender Umm al-Qura yang dipakai `Intl`. Selisih satu hari dianggap wajar untuk sebuah event game.
+1. Pasang **Unity 6 (LTS)** lewat Unity Hub, dengan modul **Android Build Support** (termasuk OpenJDK dan Android SDK & NDK Tools) jika ingin membuat APK/AAB.
+2. Di Unity Hub: **Add → Add project from disk**, pilih folder repo ini. Hub akan menawarkan memakai versi Unity yang kamu punya; terima. File `ProjectSettings/ProjectVersion.txt` hanya menyebut versi acuan.
+3. Pembukaan pertama menjalankan **Dari Nol → Siapkan Project** otomatis: nama, ID aplikasi Android `io.github.ddebora88.darinol`, orientasi potret, IL2CPP + ARM64, ikon, dan membuat `Assets/Scenes/Main.unity`. Bisa dijalankan ulang dari menu itu.
+4. Unity membuat berkas `.meta` untuk semua aset. **Commit berkas `.meta` itu** supaya GUID stabil.
+5. Tekan **Play**. Scene boleh kosong: seluruh UI, gambar, dan audio dibangun dari kode oleh `GameApp`.
 
-## Audio
+Jika layar kosong dan ada galat soal input di Console: buka **Project Settings → Player → Active Input Handling** dan pilih *Input Manager (Old)* atau *Both*.
 
-Seluruh suara **disintesis langsung di browser** (Web Audio API), tanpa berkas audio. Hasilnya tidak menambah ukuran unduhan dan tidak ada soal lisensi.
-
-- **Efek suara:** ketukan memasak (nadanya naik tiap ketukan), bunyi koin saat pesanan selesai (lebih meriah kalau dapat tip), lonceng pelanggan datang, pembelian, hadiah, cerita baru, naik tahap, dan lainnya.
-- **Musik latar** prosedural: melodi pentatonik yang selalu berbeda, dengan bas, ketukan lembut, dan tick mirip kentongan. Temanya berganti mengikuti event: **biasa** (84 bpm), **Ramadan** (68 bpm, tanpa perkusi, lebih teduh), **Lebaran** (104 bpm, ceria).
-- **Event:** jam ngabuburit dibuka dengan pukulan **bedug**, dan berakhir dengan gong lembut. Sengaja tidak meniru azan atau takbir.
-- **Kontrol:** tombol 🔊 di pojok atas mematikan/menyalakan semua suara, dan ⚙️ Pengaturan punya sakelar terpisah untuk efek suara dan musik. Pilihan tersimpan di perangkat.
-- Browser baru mengizinkan suara setelah pemain menyentuh layar, jadi audio mulai pada ketukan pertama. Suara berhenti otomatis saat tab disembunyikan.
-
-Semua suara melewati kompresor, jadi tidak pecah walau banyak yang berbunyi bersamaan. Nada dan nuansa ada di `src/audio/sfx.ts` (efek) dan `src/audio/music.ts` (tema musik, tempo, tangga nada).
-
-## Menjalankan
-
-Butuh Node.js 20+.
+## Menjalankan tes
 
 ```bash
-npm install
-npm run dev        # server pengembangan
-npm test           # tes mesin game + simulasi bot
-npm run build      # hasil build ada di dist/
-npm run preview    # coba hasil build
+# tanpa Unity: .NET 8 SDK saja (sama seperti yang dijalankan CI)
+dotnet test tools/DariNol.Tests
 ```
 
-Hasil build memakai path relatif, jadi `dist/` bisa di-host di mana saja (GitHub Pages, itch.io, Netlify). Untuk GitHub Pages: aktifkan *Settings → Pages → Source: GitHub Actions*, lalu jalankan workflow **Deploy ke GitHub Pages** dari tab Actions.
+Atau di Unity: **Window → General → Test Runner → EditMode → Run All**. Berkas tesnya sama persis (`Assets/Tests/EditMode`); `tools/DariNol.Tests` hanya menjalankannya di luar editor. Tes mencakup ekonomi, pembelian, tahap, karyawan dan idle, misi, iklan, event Ramadan/Lebaran, kalender Hijriah (2026–2041), pembangkit musik, dan sinyal audio (tidak senyap, tidak pecah, tidak terpotong). Satu tes memainkan game dengan bot dan mencetak menit yang dibutuhkan tiap tahap.
+
+## Pratinjau event di editor
+
+Menu **Dari Nol → Pratinjau Event** (Otomatis / Tanpa event / Ramadan / Lebaran) memaksa musim berikutnya saat Play. **Dari Nol → Hapus Save** mengosongkan progres editor. Progres mode pratinjau disimpan terpisah dari event sungguhan (kunci `preview-…`), tapi hadiahnya tetap masuk ke save.
 
 ## Struktur
 
 ```
-src/game/config.ts   Semua data dan angka keseimbangan (tahap, menu, upgrade, pelanggan, tema, misi)
-src/game/engine.ts   Logika game murni (tanpa DOM): ekonomi, pelanggan, idle, misi, event
-src/game/season.ts   Deteksi Ramadan/Lebaran dari kalender Hijriah
-src/game/state.ts    Bentuk data, simpan/muat, migrasi save lama
-src/game/engine.test.ts  Tes unit + simulasi bot untuk menjaga kurva progres
-src/ui/ui.ts         Tampilan (DOM tanpa framework)
-src/ads.ts           Antarmuka iklan berhadiah (saat ini SIMULASI)
-src/audio/           Efek suara dan musik latar (sintesis Web Audio) + pengelola
-src/audio/music.test.ts  Tes pembangkit musik dan preferensi
-public/sw.js         Service worker untuk mode offline
+Assets/Scripts/Core/     Logika game murni (tanpa Unity): config, state, Game, kalender Hijriah, audio
+  Audio/                   Synth, Sfx, Music: suara dirender ke float[] dari rumus
+Assets/Scripts/App/      Lapisan Unity
+  GameApp.cs                Titik masuk (dibuat otomatis), loop, siklus aplikasi, tombol kembali
+  SaveStore.cs              Simpan/muat JSON dengan cadangan .bak
+  AudioPlayer.cs            Pemutar efek suara dan musik (render di thread latar)
+  Ads.cs                    Antarmuka iklan: simulasi (editor) dan AdMob (Android)
+  Art/                      Gambar prosedural: karakter, makanan, warung per tahap, ikon
+  UI/                       uGUI yang dibangun dari kode: halaman, dialog, efek, animasi
+Assets/Editor/           Pengaturan project otomatis, build AAB, menu pratinjau
+Assets/Tests/EditMode/   Tes NUnit
+tools/                   Proyek .NET pembantu yang menjalankan Core dan tes di luar Unity
 ```
 
-## Mengubah keseimbangan
+Semua angka keseimbangan ada di `Assets/Scripts/Core/Config.cs`. Setelah mengubahnya jalankan tes: tes simulasi bot gagal jika tahap 2 atau 3 menjadi terlalu cepat atau terlalu lambat.
 
-Semua angka ada di `src/game/config.ts`. Setelah mengubahnya, jalankan `npm test`: tes simulasi bot mencetak menit yang dibutuhkan untuk mencapai tiap tahap dan akan gagal kalau tahap 2 atau 3 menjadi terlalu cepat atau terlalu lambat. Angka saat ini adalah titik awal untuk di-playtest, bukan hasil tuning akhir.
+### Kenapa semua dibangun dari kode
 
-| Hal | Nilai awal |
-| --- | --- |
-| Margin menu | 40–60% dari harga jual |
-| Biaya upgrade | ×1,15 per level |
-| Harga jual per level bumbu | ×1,10 |
-| Hasil idle | 30% dari bermain aktif, maks. 4 jam (bisa +4 jam dengan Bintang) |
-| Iklan berhadiah | maks. 10 per hari, selalu opsional |
+Tidak ada berkas gambar, audio, scene, atau prefab yang harus diimpor. Karakter, makanan, warung, dan ikon digambar dari bentuk vektor (`Canvas2D`), suara disintesis dari rumus, dan UI dibangun dari kode. Konsekuensinya: tidak ada ketergantungan pada aset berlisensi, ukuran aplikasi kecil, dan perilaku bisa diuji di luar editor. Kekurangannya: kamu **tidak bisa menata tampilan dengan menyeret di editor**. Kalau suatu saat ingin seni buatan tangan, taruh sprite di `Assets/` dan ganti pemanggilan di `Art/ArtLibrary.cs`.
 
-## Yang belum ada
+## Rilis Android
 
-- **Iklan sungguhan.** `src/ads.ts` hanya simulasi. Untuk Android, bungkus dengan [Capacitor](https://capacitorjs.com/) dan ganti `showRewardedAd` dengan AdMob.
-- **Pembelian dalam game** (hapus iklan, paket dekorasi, kartu bulanan) dan Google Play Billing.
-- **Kota cabang** (tahap 5) dan event musiman lain (17-an, Harbolnas, musim hujan).
-- Cadangan cloud dan terjemahan bahasa Inggris.
-- **Audio belum didengarkan manusia.** Sintesis suara diverifikasi lewat tes dan analisis sinyal (tidak pecah, tidak senyap, tidak terpotong), tapi nada, volume, dan nuansanya perlu didengar dan disetel langsung di `sfx.ts` dan `music.ts`.
-- Karakter pelanggan baru ada 8 (6 tetap + 2 event) dari rencana ±12.
+Lihat **[docs/ANDROID.md](docs/ANDROID.md)**: build AAB, penandatanganan, versi, AdMob, dan daftar periksa Play Console.
+
+## Belum teruji
+
+Jujur soal apa yang belum pernah berjalan:
+
+- **Seluruh lapisan Unity** (`Assets/Scripts/App`, `Assets/Editor`) belum pernah dijalankan. Kodenya dikompilasi terhadap stub API Unity yang saya tulis dari ingatan, sehingga salah ketik dan salah tipe tertangkap, tapi perbedaan antara stub dan API asli tidak.
+- **Tata letak dan tampilan**: ukuran, jarak, dan tampilan gambar prosedural belum pernah dilihat. Perkiraan wajar adanya penyesuaian di `UI/WarungPage.cs` dan `UI/PanelPage.cs`.
+- **Audio**: sinyalnya terverifikasi lewat analisis (tes `SinyalAudioTests`), tapi belum pernah didengar manusia.
+- **Android**: tidak pernah dibangun atau dipasang di perangkat. Iklan AdMob (`Ads.cs`, di balik define `GOOGLE_MOBILE_ADS`) ditulis dari dokumentasi tanpa SDK terpasang.
+- **Kinerja** di HP kelas bawah belum diukur. Seni prosedural dibuat saat dibutuhkan lalu disimpan; jika ada tersendat saat pertama kali muncul, itu tempat pertama yang perlu dicek.
+
+## Lisensi
+
+Belum ditentukan oleh pemilik repo.

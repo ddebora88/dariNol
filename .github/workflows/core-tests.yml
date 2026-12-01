@@ -1,0 +1,16 @@
+# Menjalankan tes logika game (tanpa Unity, tanpa lisensi) pada setiap push dan pull request.
+# Kode di Assets/Scripts/Core dikompilasi dengan profil yang sama seperti Unity 6 (.NET Standard 2.1, C# 9),
+# dan berkas tes yang sama juga dijalankan oleh Unity Test Runner.
+name: Core tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tools/DariNol.Tests --nologo

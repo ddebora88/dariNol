@@ -1,0 +1,11 @@
+* text=auto
+*.png binary
+*.jpg binary
+*.ogg binary
+*.wav binary
+*.meta text eol=lf
+*.cs text eol=lf diff=csharp
+*.asmdef text eol=lf
+*.unity text eol=lf merge=unityyamlmerge
+*.prefab text eol=lf merge=unityyamlmerge
+*.asset text eol=lf merge=unityyamlmerge

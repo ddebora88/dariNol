@@ -1,9 +1,51 @@
-node_modules
-dist
-*.log
-.DS_Store
+# Unity: berkas buatan editor, tidak perlu masuk repo
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/.utmp/
 
-# Android: rahasia penandatanganan tidak boleh masuk repo
+# Project/solution hasil buatan Unity di root (proyek .NET pembantu di tools/ TETAP disimpan)
+/*.csproj
+/*.sln
+/*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Hasil build dan paket
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+sysinfo.txt
+
+# Editor dan OS
+/.vs/
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+
+# Hasil build .NET pembantu
+tools/**/bin/
+tools/**/obj/
+TestResults/
+
+# Rahasia penandatanganan Android: JANGAN PERNAH di-commit
 *.keystore
 *.jks
-android/keystore.properties
+keystore.properties
