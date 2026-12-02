@@ -347,10 +347,10 @@ namespace DariNol.App.UI
             var g = ctx.Game;
             switch (e.Type)
             {
-                case EventType.Spawn:
+                case GameEventType.Spawn:
                     SyncSlots();
                     break;
-                case EventType.Tap:
+                case GameEventType.Tap:
                 {
                     CardView cv;
                     var c = g.Queue.Find(x => x.Id == e.CustomerId);
@@ -362,7 +362,7 @@ namespace DariNol.App.UI
                     }
                     break;
                 }
-                case EventType.Serve:
+                case GameEventType.Serve:
                 {
                     CardView cv;
                     if (cards.TryGetValue(e.CustomerId, out cv))
@@ -375,10 +375,10 @@ namespace DariNol.App.UI
                     RemoveCard(e.CustomerId, true);
                     break;
                 }
-                case EventType.Leave:
+                case GameEventType.Leave:
                     RemoveCard(e.CustomerId, false);
                     break;
-                case EventType.Rush:
+                case GameEventType.Rush:
                     RefreshEventBar();
                     break;
             }

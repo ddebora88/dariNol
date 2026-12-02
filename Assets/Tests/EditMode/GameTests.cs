@@ -41,7 +41,7 @@ namespace DariNol.Tests
             SpawnOne(h.Game);
             long before = h.Game.State.Money;
             for (int i = 0; i < 400; i++) h.Game.Tick(0.1); // 40 detik > kesabaran 28 detik
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Leave), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Leave), Is.True);
             Assert.That(h.Game.State.Money, Is.EqualTo(before));
             Assert.That(h.Game.State.Stats.Left, Is.GreaterThan(0));
         }
@@ -159,7 +159,7 @@ namespace DariNol.Tests
             h.Game.Tap(c.Id);
             Assert.That(h.Game.State.Stage, Is.EqualTo(2));
             Assert.That(h.Game.State.Stars, Is.EqualTo(10));
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Stage && e.Stage == 2), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Stage && e.Stage == 2), Is.True);
         }
 
         [Test]
@@ -302,7 +302,7 @@ namespace DariNol.Tests
             c.CharId = ch.Id;
             c.MenuId = ch.Fav;
             h.Game.Tap(c.Id);
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Story && e.CharId == ch.Id && e.Index == 0), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Story && e.CharId == ch.Id && e.Index == 0), Is.True);
         }
 
         [Test]

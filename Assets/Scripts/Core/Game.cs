@@ -14,11 +14,11 @@ namespace DariNol.Core
         public int Progress;
     }
 
-    public enum EventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed }
+    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed }
 
     public struct GameEvent
     {
-        public EventType Type;
+        public GameEventType Type;
         public int CustomerId;
         public long Gross, Net, Tip;
         public bool Auto;
@@ -120,7 +120,7 @@ namespace DariNol.Core
             if (h != null) h(e);
         }
 
-        void Emit(EventType t)
+        void Emit(GameEventType t)
         {
             Emit(new GameEvent { Type = t });
         }
@@ -241,7 +241,7 @@ namespace DariNol.Core
         {
             ApplyOffline();
             RefreshSeason(false);
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
         }
 
         /// <summary>Mengambil hasil idle. multiplier = 2 jika pemain menonton iklan berhadiah.</summary>
@@ -253,7 +253,7 @@ namespace DariNol.Core
             State.Omzet += p.Omzet * multiplier;
             State.PendingIdle = null;
             CheckStage();
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -287,7 +287,7 @@ namespace DariNol.Core
                 {
                     Queue.Remove(c);
                     State.Stats.Left++;
-                    Emit(new GameEvent { Type = EventType.Leave, CustomerId = c.Id });
+                    Emit(new GameEvent { Type = GameEventType.Leave, CustomerId = c.Id });
                 }
             }
 
@@ -361,7 +361,7 @@ namespace DariNol.Core
                 Patience = Cfg.BasePatience, MaxPatience = Cfg.BasePatience, Progress = 0,
             };
             Queue.Add(cust);
-            Emit(new GameEvent { Type = EventType.Spawn, CustomerId = cust.Id });
+            Emit(new GameEvent { Type = GameEventType.Spawn, CustomerId = cust.Id });
         }
 
         // ---------- aksi pemain ----------
@@ -372,7 +372,7 @@ namespace DariNol.Core
             if (c == null) return;
             State.Stats.Taps++;
             c.Progress += 1;
-            Emit(new GameEvent { Type = EventType.Tap, CustomerId = customerId });
+            Emit(new GameEvent { Type = GameEventType.Tap, CustomerId = customerId });
             if (c.Progress >= TapsNeeded(c.MenuId)) Serve(c, false);
         }
 
@@ -398,9 +398,9 @@ namespace DariNol.Core
             var ev = CurrentProgress();
             if (ev != null && IsEventItemOfSeason(c.MenuId)) ev.Served++;
             if (c.CharId != null) AddAffinity(c.CharId, c.MenuId);
-            Emit(new GameEvent { Type = EventType.Serve, CustomerId = c.Id, Gross = gross, Net = net, Tip = tip, Auto = auto });
+            Emit(new GameEvent { Type = GameEventType.Serve, CustomerId = c.Id, Gross = gross, Net = net, Tip = tip, Auto = auto });
             CheckStage();
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
         }
 
         bool IsEventItemOfSeason(string menuId)
@@ -420,7 +420,7 @@ namespace DariNol.Core
             for (int i = 0; i < ch.Stories.Length; i++)
             {
                 if (before < ch.Stories[i].At && after >= ch.Stories[i].At)
-                    Emit(new GameEvent { Type = EventType.Story, CharId = charId, Index = i });
+                    Emit(new GameEvent { Type = GameEventType.Story, CharId = charId, Index = i });
             }
         }
 
@@ -431,7 +431,7 @@ namespace DariNol.Core
             {
                 s.Stage = Cfg.Stages[s.Stage].Id;
                 s.Stars += Cfg.StageUpStars;
-                Emit(new GameEvent { Type = EventType.Stage, Stage = s.Stage });
+                Emit(new GameEvent { Type = GameEventType.Stage, Stage = s.Stage });
             }
         }
 
@@ -453,7 +453,7 @@ namespace DariNol.Core
             State.Money -= UpgradeCost(kind);
             State.SetLevel(kind, State.Level(kind) + 1);
             State.Daily.Upgrades++;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -474,7 +474,7 @@ namespace DariNol.Core
             State.Money -= Cfg.FindMenu(id).UnlockCost;
             State.Menu.Add(id);
             State.Daily.Upgrades++;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -488,7 +488,7 @@ namespace DariNol.Core
             if (s.DecorOwned.Contains(id))
             {
                 s.DecorActive = id;
-                Emit(EventType.Changed);
+                Emit(GameEventType.Changed);
                 return Result.Yes;
             }
             if (d.EventOnly) return Result.No("Tema ini hadiah event");
@@ -496,7 +496,7 @@ namespace DariNol.Core
             s.Stars -= d.Cost;
             s.DecorOwned.Add(id);
             s.DecorActive = id;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -507,7 +507,7 @@ namespace DariNol.Core
             if (s.Stars < Cfg.IdleCapCost) return Result.No("Bintang belum cukup");
             s.Stars -= Cfg.IdleCapCost;
             s.IdleCapLevel++;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -533,7 +533,7 @@ namespace DariNol.Core
             if (!p.Done) return Result.No("Misi belum selesai");
             State.Daily.Claimed.Add(id);
             State.Stars += m.Reward;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -555,7 +555,7 @@ namespace DariNol.Core
             }
             State.Daily.Ads++;
             State.Stars += Cfg.AdStars;
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -639,7 +639,7 @@ namespace DariNol.Core
             if (!m.Reached) return Result.No("Belum tercapai");
             CurrentProgress().Claimed.Add(index);
             Grant(m.Milestone);
-            Emit(EventType.Changed);
+            Emit(GameEventType.Changed);
             return Result.Yes;
         }
 
@@ -687,11 +687,11 @@ namespace DariNol.Core
             }
             int stars = SettleEvents();
             if (silent) PendingSettled += stars;
-            else if (stars > 0) Emit(new GameEvent { Type = EventType.Settled, Stars = stars });
+            else if (stars > 0) Emit(new GameEvent { Type = GameEventType.Settled, Stars = stars });
             if (!silent && changed)
             {
-                Emit(new GameEvent { Type = EventType.Season, Season = next });
-                Emit(EventType.Changed);
+                Emit(new GameEvent { Type = GameEventType.Season, Season = next });
+                Emit(GameEventType.Changed);
             }
         }
 
@@ -705,7 +705,7 @@ namespace DariNol.Core
                 rushActive = true;
                 rushT = Cfg.RushDuration;
                 rushEarned = 0;
-                Emit(new GameEvent { Type = EventType.Rush, Active = true });
+                Emit(new GameEvent { Type = GameEventType.Rush, Active = true });
                 return;
             }
             // Adzan magrib: ngabuburit selesai, bonus buka puasa
@@ -719,9 +719,9 @@ namespace DariNol.Core
                 State.Omzet += bonus;
                 CheckStage();
             }
-            Emit(new GameEvent { Type = EventType.Rush, Active = false });
-            Emit(new GameEvent { Type = EventType.Buka, Bonus = bonus });
-            Emit(EventType.Changed);
+            Emit(new GameEvent { Type = GameEventType.Rush, Active = false });
+            Emit(new GameEvent { Type = GameEventType.Buka, Bonus = bonus });
+            Emit(GameEventType.Changed);
         }
     }
 }

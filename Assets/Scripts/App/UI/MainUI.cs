@@ -231,36 +231,36 @@ namespace DariNol.App.UI
             var g = ctx.Game;
             switch (e.Type)
             {
-                case EventType.Spawn:
+                case GameEventType.Spawn:
                     ctx.Audio.Spawn();
                     warung.OnEvent(e);
                     break;
-                case EventType.Tap:
+                case GameEventType.Tap:
                 {
                     var c = g.Queue.Find(x => x.Id == e.CustomerId);
                     ctx.Audio.Tap(c != null ? c.Progress - 1 : 0);
                     warung.OnEvent(e);
                     break;
                 }
-                case EventType.Serve:
+                case GameEventType.Serve:
                     ctx.Audio.Serve(e.Tip > 0, e.Auto);
                     warung.OnEvent(e);
                     break;
-                case EventType.Leave:
+                case GameEventType.Leave:
                     ctx.Audio.Leave();
                     warung.OnEvent(e);
                     break;
-                case EventType.Stage:
+                case GameEventType.Stage:
                     ctx.Audio.Stage();
                     ctx.Fx.Confetti(70);
                     ctx.Modals.Enqueue(ctx.Modals.Dialog(StageTitle(e.Stage), StageBody(e.Stage), new[] { Primary("Lanjut", () => ctx.Save()) }));
                     warung.Refresh();
                     break;
-                case EventType.Story:
+                case GameEventType.Story:
                     ctx.Audio.Story();
                     ctx.Toasts.Show("Cerita baru dari " + Cfg.FindCharacter(e.CharId).Name + "! Cek tab Cerita.");
                     break;
-                case EventType.Season:
+                case GameEventType.Season:
                     ctx.Audio.SetTheme(e.Season);
                     if (e.Season != Season.None)
                     {
@@ -271,20 +271,20 @@ namespace DariNol.App.UI
                     else ctx.Toasts.Show("Event selesai. Terima kasih sudah ikut merayakan!");
                     warung.Refresh();
                     break;
-                case EventType.Rush:
+                case GameEventType.Rush:
                     if (e.Active) ctx.Audio.Rush();
                     ctx.Toasts.Show(e.Active ? "Jam ngabuburit! Pelanggan membludak selama 45 detik." : "Adzan magrib berkumandang. Selamat berbuka!");
                     warung.OnEvent(e);
                     break;
-                case EventType.Buka:
+                case GameEventType.Buka:
                     ctx.Audio.Buka();
                     if (e.Bonus > 0) ctx.Toasts.Show("Bonus buka puasa +" + Fmt.Rp(e.Bonus));
                     break;
-                case EventType.Settled:
+                case GameEventType.Settled:
                     ctx.Audio.Reward();
                     ctx.Toasts.Show("Hadiah event diambil otomatis: Bintang +" + e.Stars);
                     break;
-                case EventType.Changed:
+                case GameEventType.Changed:
                     RefreshHud();
                     warung.RefreshEventBar();
                     if (current != Tab.Warung) panels[current].Refresh();

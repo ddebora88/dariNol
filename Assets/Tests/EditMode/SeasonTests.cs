@@ -128,7 +128,7 @@ namespace DariNol.Tests
             double normalAvg = Avg(g.NextArrival, 300); // sebelum rush
 
             for (int i = 0; i < (Cfg.RushFirstDelay + 1) * 10 && !g.GetRushState().Value.Active; i++) g.Tick(0.1);
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Rush && e.Active), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Rush && e.Active), Is.True);
 
             double rushAvg = Avg(g.NextArrival, 300); // kedatangan selama rush rata-rata setengahnya
             Assert.That(rushAvg / normalAvg, Is.EqualTo(0.5).Within(0.1));
@@ -141,7 +141,7 @@ namespace DariNol.Tests
             Assert.That(before, Is.EqualTo(1000));
 
             for (int i = 0; i < (Cfg.RushDuration + 2) * 10 && g.GetRushState().Value.Active; i++) g.Tick(0.1);
-            var buka = h.Events.Find(e => e.Type == EventType.Buka);
+            var buka = h.Events.Find(e => e.Type == GameEventType.Buka);
             Assert.That(buka.Bonus, Is.EqualTo(250));
             Assert.That(g.State.Money, Is.EqualTo(before + 250));
             Assert.That(g.GetRushState().Value.Active, Is.False);
@@ -153,7 +153,7 @@ namespace DariNol.Tests
             var h = Make(Season.Lebaran);
             for (int i = 0; i < 2000; i++) h.Game.Tick(0.1);
             Assert.That(h.Game.GetRushState().HasValue, Is.False);
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Rush), Is.False);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Rush), Is.False);
         }
     }
 
@@ -293,8 +293,8 @@ namespace DariNol.Tests
             h.Clock.Now = At(2026, 3, 22);
             g.Tick(1.1);
             Assert.That(g.CurrentSeason, Is.EqualTo(Season.Lebaran));
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Season && e.Season == Season.Lebaran), Is.True);
-            Assert.That(h.Events.Exists(e => e.Type == EventType.Settled && e.Stars == 3), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Season && e.Season == Season.Lebaran), Is.True);
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Settled && e.Stars == 3), Is.True);
             Assert.That(g.State.Stars, Is.EqualTo(3));
         }
     }
