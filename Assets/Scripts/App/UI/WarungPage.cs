@@ -198,6 +198,16 @@ namespace DariNol.App.UI
                 string exId = ex.Id;
                 var b = U.Btn(panel, ex.Label, U.T.Accent, U.T.AccentInk, 34, () => { if (focusId >= 0) ctx.Game.AddExtra(focusId, exId); }, "Extra" + exId);
                 U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
+                // ikon sama dengan tanda permintaan di balon kata pelanggan
+                var bIcon = U.Box(b.transform, "Icon", UiSprites.RequestIcon(exId), Color.white);
+                bIcon.preserveAspect = true;
+                bIcon.raycastTarget = false;
+                Place(bIcon.rectTransform, 0.03f, 0.08f, 0.33f, 0.92f);
+                var bText = b.GetComponentInChildren<Text>();
+                Place(bText.rectTransform, 0.31f, 0.04f, 0.98f, 0.96f);
+                bText.resizeTextForBestFit = true;
+                bText.resizeTextMinSize = 14;
+                bText.resizeTextMaxSize = 34;
                 panelButtons[exId] = b;
             }
             var serve = panelServe = U.Btn(panel, "Sajikan", U.T.Good, Color.white, 34, () => { if (focusId >= 0) ctx.Game.Tap(focusId); }, "Serve");
@@ -444,6 +454,8 @@ namespace DariNol.App.UI
         Button coachOk;
         int tutStep = -1;
         string tutNote = "";
+        float tutSpawnAt = -1f;   // waktu munculnya pelanggan latihan kedua (contoh dibungkus)
+        float lastTime;
         Button panelServe;
 
         public bool TutorialActive { get { return tutStep >= 0; } }
@@ -494,12 +506,14 @@ namespace DariNol.App.UI
                 if (!g.Queue.Exists(x => x.Id == id)) RemoveCard(id, false);
             SyncSlots();
             tutNote = "";
+            tutSpawnAt = -1f;
             SetTutStep(0);
         }
 
         void EndTutorial()
         {
             tutStep = -1;
+            tutSpawnAt = -1f;
             coach.gameObject.SetActive(false);
             arrow.gameObject.SetActive(false);
             ctx.Game.FinishTutorial();
@@ -517,16 +531,22 @@ namespace DariNol.App.UI
             {
                 case 0: text = "Ada pelanggan datang! Ketuk kartunya untuk mulai memasak. Abang akan mencelup adonan lalu menggorengnya di wajan."; break;
                 case 1: text = "Bakwan sedang digoreng. Lihat bar di atas gerobak: tunggu sampai HIJAU, lalu ketuk wajan untuk mengangkat. Terlalu cepat = mentah, terlambat = gosong."; break;
-                case 2: text = "Baca balon kata pelanggan: dia minta PEDAS. Tekan tombol Sambal.\n(Pedas = Sambal, manis = Gula, dibawa pulang = Bungkus, garing = goreng lebih lama.)"; break;
+                case 2: text = "Lihat balon kata pelanggan: ada ikon cabai dan tulisan PEDAS. Tekan tombol Sambal (ikon cabai) di gerobak.\n(Pedas = Sambal, manis = Gula, dibawa pulang = Bungkus, garing = goreng lebih lama.)"; break;
                 case 3: text = "Sekarang tekan Sajikan untuk memberikan pesanannya."; break;
-                default: text = "Mantap, itu dia caranya! Pesanan yang matang pas dan sesuai permintaan memberi tip lebih besar. Kalau ramai, pilih pelanggan yang paling lama menunggu dulu."; break;
+                case 4: text = "Satu pelanggan lagi! Lihat balon katanya: ada ikon kantong dan tulisan BUNGKUS, artinya dia mau dibawa pulang. Ketuk kartunya untuk memasak."; break;
+                case 5: text = "Angkat lagi saat bar sudah HIJAU dengan mengetuk wajan."; break;
+                case 6: text = "Dia minta DIBUNGKUS. Tekan tombol Bungkus (ikon kantong) di gerobak. Pesanannya akan masuk ke kantong."; break;
+                case 7: text = "Tekan Sajikan untuk memberikan bungkusannya."; break;
+                default: text = "Mantap, itu dia caranya! Selalu lihat ikon di balon kata pelanggan, lalu tekan tombol dengan ikon yang sama. Pesanan yang matang pas dan sesuai permintaan memberi tip lebih besar."; break;
             }
-            coachStep.text = step < 4 ? "Tutorial " + (step + 1) + "/4" : "Tutorial selesai";
+            coachStep.text = step < TutSteps ? "Tutorial " + (step + 1) + "/" + TutSteps : "Tutorial selesai";
             coachText.text = tutNote + text;
             tutNote = "";
-            coachOk.gameObject.SetActive(step >= 4);
+            coachOk.gameObject.SetActive(step >= TutSteps);
             Anim.PopIn(coach, 0.25f, 0.9f);
         }
+
+        const int TutSteps = 8;
 
         void TutorialOnEvent(GameEvent e)
         {
@@ -535,20 +555,30 @@ namespace DariNol.App.UI
             {
                 case GameEventType.Fry:
                     if (tutStep == 0) SetTutStep(1);
+                    else if (tutStep == 4) SetTutStep(5);
                     break;
                 case GameEventType.Finish:
                     if (e.Cook == Cook.Mentah) tutNote = "Masih mentah, tidak apa-apa, nanti coba tunggu sampai hijau. ";
                     else if (e.Cook == Cook.Gosong) tutNote = "Kelewatan sampai gosong, tidak apa-apa, lain kali angkat lebih cepat. ";
                     else tutNote = "Pas! ";
                     if (tutStep <= 1) SetTutStep(2);
+                    else if (tutStep <= 5) SetTutStep(6);
                     break;
                 case GameEventType.Extra:
-                    tutNote = e.Ok ? "Sip, sambalnya dituang! " : "Itu bukan yang diminta, tapi tidak apa-apa. ";
+                    tutNote = e.Ok ? "Sip, sesuai permintaan! " : "Itu bukan yang diminta, tapi tidak apa-apa. ";
                     if (tutStep <= 2) SetTutStep(3);
+                    else if (tutStep <= 6) SetTutStep(7);
                     break;
                 case GameEventType.Serve:
                 case GameEventType.Leave:
-                    SetTutStep(4);
+                    if (tutStep <= 3)
+                    {
+                        // contoh kedua: pelanggan yang minta dibungkus datang sebentar lagi
+                        tutNote = "Bagus! ";
+                        SetTutStep(4);
+                        tutSpawnAt = lastTime + 1.2f;
+                    }
+                    else SetTutStep(TutSteps);
                     break;
             }
         }
@@ -563,14 +593,25 @@ namespace DariNol.App.UI
                 case 2:
                     Button b;
                     return panelButtons.TryGetValue("sambal", out b) && b.gameObject.activeInHierarchy ? (RectTransform)b.transform : null;
-                case 3: return panelServe != null && panelServe.gameObject.activeInHierarchy ? (RectTransform)panelServe.transform : null;
+                case 3: case 7: return panelServe != null && panelServe.gameObject.activeInHierarchy ? (RectTransform)panelServe.transform : null;
+                case 4: return tutSpawnAt < 0f && cards.TryGetValue(ctx.Game.TutorialCustomerId, out cv) && !cv.Leaving ? cv.Visual : null;
+                case 5: return wokRt;
+                case 6:
+                    Button bb;
+                    return panelButtons.TryGetValue("bungkus", out bb) && bb.gameObject.activeInHierarchy ? (RectTransform)bb.transform : null;
                 default: return null;
             }
         }
 
         void TutorialFrame(float time)
         {
+            lastTime = time;
             if (tutStep < 0) return;
+            if (tutSpawnAt >= 0f && time >= tutSpawnAt)
+            {
+                tutSpawnAt = -1f;
+                ctx.Game.NextTutorialCustomer();
+            }
             var t = TutTarget();
             arrow.gameObject.SetActive(t != null);
             if (t == null) return;
@@ -755,7 +796,25 @@ namespace DariNol.App.UI
             var bubble = U.Box(visual, "Bubble", UiSprites.Bubble(), BubbleColor(0), true);
             Place(bubble.rectTransform, 0.41f, 0.46f, 0.98f, 0.81f);
             var say = U.Label(bubble.transform, OrderLine(c, menu), 26, U.T.Ink, TextAnchor.MiddleLeft);
-            U.Stretch(say.rectTransform, 22, 12, 6, 16);
+            var reqDef = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+            U.Stretch(say.rectTransform, 22, reqDef != null ? 84 : 12, 6, 16);
+            if (reqDef != null)
+            {
+                // tanda permintaan: ikon yang sama dengan tombol di gerobak, plus namanya
+                var reqBox = U.Node(bubble.transform, "Request");
+                reqBox.anchorMin = new Vector2(1f, 0f); reqBox.anchorMax = new Vector2(1f, 1f);
+                reqBox.pivot = new Vector2(1f, 0.5f);
+                reqBox.sizeDelta = new Vector2(80f, -10f);
+                reqBox.anchoredPosition = new Vector2(-6f, 3f);
+                var icon = U.Box(reqBox, "Icon", UiSprites.RequestIcon(reqDef.Id), Color.white);
+                icon.preserveAspect = true;
+                Place(icon.rectTransform, 0.1f, 0.34f, 0.9f, 1f);
+                var reqLabel = U.Label(reqBox, reqDef.Label.ToUpperInvariant(), 18, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Place(reqLabel.rectTransform, 0f, 0f, 1f, 0.36f);
+                reqLabel.resizeTextForBestFit = true;
+                reqLabel.resizeTextMinSize = 11;
+                reqLabel.resizeTextMaxSize = 18;
+            }
             say.resizeTextForBestFit = true;
             say.resizeTextMinSize = 16;
             say.resizeTextMaxSize = 26;

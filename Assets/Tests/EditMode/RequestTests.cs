@@ -299,6 +299,21 @@ namespace DariNol.Tests
         }
 
         [Test]
+        public void Tutorial_PelangganKedua_ContohDibungkus()
+        {
+            var h = Make();
+            var first = h.Game.StartTutorial();
+            Layani(h.Game, first);
+            var c = h.Game.NextTutorialCustomer();
+            Assert.That(h.Game.Queue.Count, Is.EqualTo(1));
+            Assert.That(c.Request, Is.EqualTo("bungkus"));
+            Assert.That(h.Game.TutorialCustomerId, Is.EqualTo(c.Id));
+            Assert.That(h.Game.Calm, Is.True);
+            Layani(h.Game, c);
+            Assert.That(h.Game.Queue.Contains(c), Is.False);
+        }
+
+        [Test]
         public void SetelahTutorial_PelangganDatangLagi_DanTersimpan()
         {
             var h = Make();
