@@ -210,9 +210,9 @@ namespace DariNol.Tests
             Assert.That(c.Frying, Is.False);
             Assert.That(c.Finishing, Is.True);
             Assert.That(c.Cooked, Is.EqualTo(Cook.Pas));
-            Assert.That(h.Game.Queue, Does.Contain(c));
+            Assert.That(h.Game.Queue.Contains(c), Is.True);
             h.Game.Tap(c.Id); // sajikan
-            Assert.That(h.Game.Queue, Does.Not.Contain(c));
+            Assert.That(h.Game.Queue.Contains(c), Is.False);
         }
 
         [Test]
