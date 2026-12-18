@@ -43,6 +43,8 @@ namespace DariNol.App.UI
         RectTransform abangRt, counterRt, wokRt, wokFoodRt, flameRt, stepRt, bigBar, panel;
         Image wokFood, wokSambal, wokSugar, flame, bigZone, bigFill;
         Text stepText, bigLabel;
+        RectTransform bigGaring;   // tanda api "GARING" di samping bar kematangan
+        Image bigZoneFlame;
         readonly Dictionary<string, Button> panelButtons = new Dictionary<string, Button>();
         int focusId = -1, kitchenStage;
         string panelKey;
@@ -186,7 +188,25 @@ namespace DariNol.App.UI
             bigLabel.resizeTextForBestFit = true;
             bigLabel.resizeTextMinSize = 14;
             bigLabel.resizeTextMaxSize = 28;
+            bigZoneFlame = Img(bigZone.rectTransform, "Flame", UiSprites.Flame());
+            ZoneFlame(bigZoneFlame.rectTransform);
             bigBar.gameObject.SetActive(false);
+
+            // pesanan garing: tanda api besar di kiri bar, supaya jelas harus digoreng lebih lama
+            bigGaring = U.Node(k, "Garing");
+            PlaceScene(bigGaring, 92, 0, 174, 48);
+            var gBg = U.Card(bigGaring, "Bg", new Color(1f, 0.55f, 0.2f), 16);
+            U.Stretch(gBg.rectTransform);
+            var gStroke = U.Stroke(bigGaring, "Stroke", U.T.Ink, 16, 4f);
+            U.Stretch(gStroke.rectTransform);
+            var gIcon = Img(bigGaring, "Icon", UiSprites.Flame());
+            Place(gIcon.rectTransform, 0.04f, 0.08f, 0.40f, 0.92f);
+            var gText = U.Label(bigGaring, "GARING", 24, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Place(gText.rectTransform, 0.38f, 0f, 0.98f, 1f);
+            gText.resizeTextForBestFit = true;
+            gText.resizeTextMinSize = 10;
+            gText.resizeTextMaxSize = 24;
+            bigGaring.gameObject.SetActive(false);
 
             // tombol langkah akhir besar di bawah gerobak
             panel = U.Node(k, "FinishPanel");
@@ -282,6 +302,7 @@ namespace DariNol.App.UI
                 Cfg.CookZone(c.Garing, out min, out burn);
                 bigView = (float)burn + 0.25f;
                 Place(bigZone.rectTransform, (float)min / bigView, 0f, (float)burn / bigView, 1f);
+                bigZoneFlame.gameObject.SetActive(c.Garing);
             }
             wokFood.gameObject.SetActive(true);
             ApplyExtras(wokFood, wokSambal, wokSugar, c);
@@ -401,6 +422,12 @@ namespace DariNol.App.UI
             bool frying = c != null && c.Frying;
             flame.gameObject.SetActive(frying);
             bigBar.gameObject.SetActive(frying);
+            bool garing = frying && c.Garing;
+            if (bigGaring.gameObject.activeSelf != garing)
+            {
+                bigGaring.gameObject.SetActive(garing);
+                if (garing) Anim.PopIn(bigGaring, 0.25f, 0.6f);
+            }
             if (frying)
             {
                 float f = 1f + 0.12f * Mathf.Sin(time * 22f) + 0.06f * Mathf.Sin(time * 37f);
@@ -418,7 +445,7 @@ namespace DariNol.App.UI
                 bigFill.rectTransform.anchorMax = new Vector2(d, 1f);
                 var cook = Cfg.CookOf(c.Doneness, c.Garing);
                 bigFill.color = cook == Cook.Pas ? U.T.Good : cook == Cook.Gosong ? new Color(0.35f, 0.2f, 0.12f) : U.T.Mid;
-                bigLabel.text = cook == Cook.Pas ? "ANGKAT SEKARANG! (ketuk wajan)" : cook == Cook.Gosong ? "Gosong! Angkat!" : c.Garing ? "Garing: tunggu lebih lama..." : "Tunggu sampai hijau...";
+                bigLabel.text = cook == Cook.Pas ? "ANGKAT SEKARANG! (ketuk wajan)" : cook == Cook.Gosong ? "Gosong! Angkat!" : c.Garing ? "Goreng lebih lama, tunggu hijau..." : "Tunggu sampai hijau...";
                 bigLabel.color = cook == Cook.Gosong ? Color.white : U.T.Ink;
             }
             else
@@ -867,6 +894,7 @@ namespace DariNol.App.UI
             U.Stretch(fryBg.rectTransform);
             var zone = U.Card(fryRow, "Zone", new Color(0.25f, 0.75f, 0.4f, 0.45f), 12);
             Place(zone.rectTransform, (float)zMin / view, 0f, (float)zBurn / view, 1f);
+            if (c.Garing) ZoneFlame(Img(zone.rectTransform, "Flame", UiSprites.Flame()).rectTransform);
             var fryFill = U.Card(fryRow, "Fill", U.T.Mid, 12);
             Place(fryFill.rectTransform, 0f, 0f, 0.02f, 1f);
             var fryLabel = U.Label(fryRow, c.Garing ? "Garing: goreng lebih lama!" : "Angkat saat hijau!", 20, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -947,6 +975,17 @@ namespace DariNol.App.UI
                 case Reaction.Pergi: return 3;
                 default: return 1;
             }
+        }
+
+        /// <summary>Ikon api kecil di ujung kiri daerah hijau: tanda pesanan garing.</summary>
+        static void ZoneFlame(RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0f, 0.5f); rt.anchorMax = new Vector2(0f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(30f, 30f);
+            rt.anchoredPosition = new Vector2(16f, 0f);
+            var img = rt.GetComponent<Image>();
+            if (img != null) { img.preserveAspect = true; img.raycastTarget = false; }
         }
 
         static void Place(RectTransform rt, float x0, float y0, float x1, float y1)
