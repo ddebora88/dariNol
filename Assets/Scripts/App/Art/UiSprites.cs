@@ -291,5 +291,55 @@ namespace DariNol.App.Art
                 c.Circle(48, 48, 8, C("#fff4d0"));
             });
         }
+
+        /// <summary>Wajah suasana hati pelanggan: 0 senang, 1 biasa, 2 gelisah, 3 kecewa.</summary>
+        public static Sprite Face(int mood)
+        {
+            return Icon("face" + mood, c =>
+            {
+                Color fill = mood == 3 ? C("#ff9d7a") : mood == 2 ? C("#ffd56b") : C("#ffe27a");
+                Color ink = C("#4a2c1a");
+                c.Circle(48, 50, 42, C("#c98a1a"));
+                c.Circle(48, 47, 42, fill);
+                if (mood == 0)
+                {
+                    // mata tersenyum dan mulut lebar
+                    c.Arc(34, 44, 7, 200, 340, 4f, ink);
+                    c.Arc(62, 44, 7, 200, 340, 4f, ink);
+                    c.Arc(48, 54, 17, 20, 160, 5f, ink);
+                    c.Circle(24, 58, 6, C("#ff7a7a", 0.5f));
+                    c.Circle(72, 58, 6, C("#ff7a7a", 0.5f));
+                }
+                else
+                {
+                    c.Circle(34, 42, 5, ink);
+                    c.Circle(62, 42, 5, ink);
+                    if (mood == 1) c.Capsule(36, 66, 60, 66, 3f, ink);
+                    if (mood == 2)
+                    {
+                        c.Arc(48, 74, 12, 210, 330, 4f, ink);
+                        c.Ellipse(76, 30, 5, 8, C("#6ec6ff")); // keringat
+                    }
+                    if (mood == 3)
+                    {
+                        c.Arc(48, 78, 15, 205, 335, 5f, ink);
+                        c.Capsule(26, 30, 40, 35, 3f, ink); // alis turun
+                        c.Capsule(70, 30, 56, 35, 3f, ink);
+                    }
+                }
+            });
+        }
+
+        /// <summary>Balon kata dengan ekor kecil di kiri bawah, dipakai sebagai Image tipe Sliced.</summary>
+        public static Sprite Bubble()
+        {
+            return Cached("bubble", () =>
+            {
+                var c = new Canvas2D(72, 72);
+                c.RoundRect(0, 0, 72, 60, 22, White);
+                c.Poly(new[] { new Vector2(14, 56), new Vector2(34, 56), new Vector2(8, 72) }, White);
+                return c.ToSprite(new Vector4(36, 36, 26, 26)); // kiri, bawah, kanan, atas: ekor ikut sudut kiri bawah
+            });
+        }
     }
 }

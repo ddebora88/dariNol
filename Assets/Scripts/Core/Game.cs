@@ -12,9 +12,13 @@ namespace DariNol.Core
         public double Patience;
         public double MaxPatience;
         public int Progress;
+        public string Request;      // permintaan khusus (id Cfg.Requests), null jika tidak ada
+        public string RequestText;  // kalimat permintaan yang diucapkan pelanggan
+        public string[] Options;    // tombol pilihan yang ditampilkan, berisi jawaban benar
+        public string Choice;       // pilihan pemain, null jika belum memilih
     }
 
-    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed }
+    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Choose }
 
     public struct GameEvent
     {
@@ -29,6 +33,9 @@ namespace DariNol.Core
         public bool Active;
         public long Bonus;
         public int Stars;
+        public Reaction Reaction;   // Serve/Leave: reaksi pelanggan
+        public string Comment;      // Serve/Leave: komentar pelanggan
+        public bool Ok;             // Choose: pilihan pemain sesuai permintaan
     }
 
     public struct Result
@@ -287,7 +294,7 @@ namespace DariNol.Core
                 {
                     Queue.Remove(c);
                     State.Stats.Left++;
-                    Emit(new GameEvent { Type = GameEventType.Leave, CustomerId = c.Id });
+                    Emit(new GameEvent { Type = GameEventType.Leave, CustomerId = c.Id, Reaction = Reaction.Pergi, Comment = Comment(Reaction.Pergi, null) });
                 }
             }
 
@@ -360,11 +367,70 @@ namespace DariNol.Core
                 Id = nextId++, CharId = charId, AvatarSeed = avatar, MenuId = menuId,
                 Patience = Cfg.BasePatience, MaxPatience = Cfg.BasePatience, Progress = 0,
             };
+            if (rng() < Cfg.RequestChance) AddRequest(cust);
             Queue.Add(cust);
             Emit(new GameEvent { Type = GameEventType.Spawn, CustomerId = cust.Id });
         }
 
+        void AddRequest(Customer c)
+        {
+            var fits = new List<RequestDef>();
+            foreach (var r in Cfg.Requests) if (r.Fits(c.MenuId)) fits.Add(r);
+            if (fits.Count == 0) return;
+            RequestDef req = Pick(fits);
+            bool usual = false;
+            var ch = c.CharId != null ? Cfg.FindCharacter(c.CharId) : null;
+            if (ch != null && ch.FavReq != null && rng() < Cfg.FavReqChance)
+            {
+                var fav = Cfg.FindRequest(ch.FavReq);
+                if (fav != null && fav.Fits(c.MenuId)) { req = fav; usual = true; }
+            }
+            c.Request = req.Id;
+            string ask = Pick(req.Asks);
+            int aff;
+            State.Affinity.TryGetValue(c.CharId ?? "", out aff);
+            // langganan yang sudah akrab cukup bilang "seperti biasa"
+            c.RequestText = usual && aff >= 3 ? "Seperti biasa ya. " + ask : ask;
+
+            // pilihan: jawaban benar + pengecoh acak, lalu diacak urutannya
+            var others = new List<string>();
+            foreach (var r in Cfg.Requests) if (r.Id != req.Id) others.Add(r.Id);
+            var opts = new List<string> { req.Id };
+            while (opts.Count < Cfg.RequestOptions && others.Count > 0)
+            {
+                string o = Pick(others);
+                others.Remove(o);
+                opts.Add(o);
+            }
+            for (int i = opts.Count - 1; i > 0; i--)
+            {
+                int j = Math.Min(i, (int)Math.Floor(rng() * (i + 1)));
+                string t = opts[i]; opts[i] = opts[j]; opts[j] = t;
+            }
+            c.Options = opts.ToArray();
+        }
+
+        string Comment(Reaction r, string requestId)
+        {
+            string text = Pick(Cfg.Comments(r));
+            var req = requestId != null ? Cfg.FindRequest(requestId) : null;
+            return text.Replace("{req}", req != null ? req.Label.ToLowerInvariant() : "");
+        }
+
         // ---------- aksi pemain ----------
+
+        /// <summary>Pemain memilih jawaban untuk permintaan khusus pelanggan. Hanya bisa sekali.</summary>
+        public Result Choose(int customerId, string requestId)
+        {
+            var c = Queue.Find(x => x.Id == customerId);
+            if (c == null) return Result.No("Pelanggan sudah pergi");
+            if (c.Request == null) return Result.No("Tidak ada permintaan");
+            if (c.Choice != null) return Result.No("Sudah dipilih");
+            c.Choice = requestId;
+            bool ok = requestId == c.Request;
+            Emit(new GameEvent { Type = GameEventType.Choose, CustomerId = customerId, Ok = ok });
+            return Result.Yes;
+        }
 
         public void Tap(int customerId)
         {
@@ -384,6 +450,16 @@ namespace DariNol.Core
             // tip: 0 jika menunggu lama, sampai 50% harga jika dilayani cepat. Karyawan tidak dapat tip.
             double thr = CurrentSeason == Season.Lebaran ? Cfg.LebaranTipMult : 1; // THR Lebaran
             double tipFrac = auto ? 0 : Math.Min(1, Math.Max(0, (ratio - 0.4) / 0.6)) * 0.5 * thr;
+            // permintaan khusus: dituruti = bonus tip, salah atau lupa = tanpa tip
+            bool hasReq = !auto && c.Request != null;
+            bool reqOk = hasReq && c.Choice == c.Request;
+            if (hasReq) tipFrac = reqOk ? tipFrac + Cfg.RequestBonus : 0;
+            Reaction reaction;
+            if (auto) reaction = Reaction.Biasa;
+            else if (hasReq && !reqOk) reaction = Reaction.Kecewa;
+            else if (reqOk || ratio >= 0.6) reaction = Reaction.Senang;
+            else if (ratio < 0.3) reaction = Reaction.Kesal;
+            else reaction = Reaction.Biasa;
             long baseGross = Gross(c.MenuId);
             long tip = RoundHalfUp(baseGross * tipFrac);
             long gross = baseGross + tip;
@@ -397,8 +473,9 @@ namespace DariNol.Core
             if (rushActive) rushEarned += net;
             var ev = CurrentProgress();
             if (ev != null && IsEventItemOfSeason(c.MenuId)) ev.Served++;
-            if (c.CharId != null) AddAffinity(c.CharId, c.MenuId);
-            Emit(new GameEvent { Type = GameEventType.Serve, CustomerId = c.Id, Gross = gross, Net = net, Tip = tip, Auto = auto });
+            if (c.CharId != null) AddAffinity(c.CharId, c.MenuId, reqOk);
+            Emit(new GameEvent { Type = GameEventType.Serve, CustomerId = c.Id, Gross = gross, Net = net, Tip = tip, Auto = auto,
+                Reaction = reaction, Comment = auto ? null : Comment(reaction, c.Request) });
             CheckStage();
             Emit(GameEventType.Changed);
         }
@@ -409,13 +486,13 @@ namespace DariNol.Core
             return false;
         }
 
-        void AddAffinity(string charId, string menuId)
+        void AddAffinity(string charId, string menuId, bool requestOk)
         {
             var ch = Cfg.FindCharacter(charId);
             if (ch == null) return;
             int before;
             State.Affinity.TryGetValue(charId, out before);
-            int after = before + 1 + (menuId == ch.Fav ? 1 : 0);
+            int after = before + 1 + (menuId == ch.Fav ? 1 : 0) + (requestOk ? 1 : 0);
             State.Affinity[charId] = after;
             for (int i = 0; i < ch.Stories.Length; i++)
             {
