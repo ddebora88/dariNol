@@ -127,6 +127,7 @@ namespace DariNol.Core
         public const double TapBonus = 0.1;           // tiap level alat menambah 10% kemajuan per ketukan
         public const double KaryawanBaseInterval = 12; // detik per porsi untuk karyawan level 1
         public const int MaxSlots = 6;
+        public const int StartSlots = 2;              // meja sejak awal, supaya ada pilihan siapa yang dilayani dulu
         public const double BasePatience = 28;        // detik
         public const int IdleBaseHours = 4;
         public const int IdleMaxLevel = 4;            // +1 jam per level (dengan Bintang)
@@ -246,9 +247,9 @@ namespace DariNol.Core
             },
             new UpgradeDef
             {
-                Kind = UpgradeKind.Etalase, Name = "Etalase & Meja", MaxLevel = 5, MinStage = 1, BaseCost = 0, Growth = 1,
-                Costs = new long[] { 30000, 400000, 5000000, 60000000, 400000000 },
-                Describe = l => Math.Min(6, 1 + l) + " pelanggan bisa dilayani sekaligus",
+                Kind = UpgradeKind.Etalase, Name = "Etalase & Meja", MaxLevel = 4, MinStage = 1, BaseCost = 0, Growth = 1,
+                Costs = new long[] { 30000, 400000, 5000000, 60000000 },
+                Describe = l => Math.Min(MaxSlots, StartSlots + l) + " pelanggan bisa dilayani sekaligus",
             },
             new UpgradeDef
             {

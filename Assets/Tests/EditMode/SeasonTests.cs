@@ -166,10 +166,10 @@ namespace DariNol.Tests
         {
             var g = Make(Season.Lebaran).Game;
             g.State.Money = 1000000000;
-            Assert.That(g.BaseSlots(), Is.EqualTo(1));
-            Assert.That(g.Slots(), Is.EqualTo(2));
+            Assert.That(g.BaseSlots(), Is.EqualTo(2));
+            Assert.That(g.Slots(), Is.EqualTo(3));
             Assert.That(g.CanBuyUpgrade(UpgradeKind.Etalase).Ok, Is.True); // meja tambahan tidak dihitung ke batas tahap
-            Assert.That(Make(Season.None).Game.Slots(), Is.EqualTo(1));
+            Assert.That(Make(Season.None).Game.Slots(), Is.EqualTo(2));
         }
 
         [Test]
