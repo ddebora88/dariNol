@@ -715,11 +715,22 @@ namespace DariNol.Core
         {
             Calm = true;
             Queue.Clear();
+            return SpawnTutorialCustomer(7, "pedas", "Sambelnya yang banyak ya!");
+        }
+
+        /// <summary>Pelanggan latihan kedua: contoh pesanan yang minta dibungkus.</summary>
+        public Customer NextTutorialCustomer()
+        {
+            return SpawnTutorialCustomer(12, "bungkus", "Dibungkus ya, buat di rumah.");
+        }
+
+        Customer SpawnTutorialCustomer(int seed, string request, string text)
+        {
             var c = new Customer
             {
-                Id = nextId++, CharId = null, AvatarSeed = 7, MenuId = "bakwan",
+                Id = nextId++, CharId = null, AvatarSeed = seed, MenuId = "bakwan",
                 Patience = Cfg.BasePatience, MaxPatience = Cfg.BasePatience,
-                Request = "pedas", RequestText = "Sambelnya yang banyak ya!",
+                Request = request, RequestText = text,
             };
             TutorialCustomerId = c.Id;
             Queue.Add(c);

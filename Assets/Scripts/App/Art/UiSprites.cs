@@ -463,14 +463,64 @@ namespace DariNol.App.Art
             });
         }
 
+        /// <summary>Ikon permintaan khusus pelanggan, sama dengan ikon di tombol gerobak: pedas, manis, bungkus, garing.</summary>
+        public static Sprite RequestIcon(string requestId)
+        {
+            switch (requestId)
+            {
+                case "pedas": case "sambal": return Chili();
+                case "manis": case "gula": return SugarBowl();
+                case "bungkus": return Bag();
+                case "garing": return Flame();
+                default: return null;
+            }
+        }
+
+        /// <summary>Cabai merah: tanda permintaan pedas / tombol Sambal.</summary>
+        public static Sprite Chili()
+        {
+            return Icon("chili", c =>
+            {
+                var body = Sd.Union(Sd.Union(Sd.Circle(30, 36, 16), Sd.Capsule(34, 44, 58, 66, 13)),
+                    Sd.Union(Sd.Capsule(58, 66, 72, 78, 8), Sd.Capsule(72, 78, 84, 80, 4)));
+                c.Ink(3f, C("#5a1410"));
+                c.Draw(body, C("#e0342a"));
+                c.NoInk();
+                c.Capsule(26, 30, 44, 50, 3.5f, C("#ff8a73", 0.85f));   // kilap
+                c.Ink(2.5f, C("#1f4d1a"));
+                c.Draw(Sd.Union(Sd.Ellipse(28, 22, 14, 7), Sd.Capsule(22, 18, 12, 6, 3.5f)), C("#4caf3a"));
+                c.NoInk();
+            });
+        }
+
+        /// <summary>Mangkuk gula berbutir: tanda permintaan manis / tombol Gula.</summary>
+        public static Sprite SugarBowl()
+        {
+            return Icon("sugarbowl", c =>
+            {
+                c.Ink(3f, C("#3b2a1a"));
+                c.Draw(Sd.Ellipse(48, 42, 30, 12), C("#ffffff"));                       // gundukan gula
+                c.Draw(Sd.Intersect(Sd.Ellipse(48, 46, 36, 34), Sd.Rect(8, 46, 80, 40)), C("#f2a541")); // mangkuk
+                c.NoInk();
+                c.RoundRect(18, 54, 60, 6, 3, C("#ffd28a"));
+                float[,] p = { { 36, 38 }, { 52, 34 }, { 62, 42 }, { 44, 46 } };
+                for (int i = 0; i < p.GetLength(0); i++) c.Star(p[i, 0], p[i, 1], 5, 1.6f, C("#9bc4e8"));
+                c.Ink(2.5f, C("#3b2a1a"));
+                c.Draw(Sd.Capsule(60, 30, 84, 12, 4), C("#c9cdd4"));                   // sendok
+                c.NoInk();
+            });
+        }
+
         /// <summary>Kantong kertas cokelat berisi pesanan yang dibungkus.</summary>
         public static Sprite Bag()
         {
             return Icon("bag", c =>
             {
-                c.RoundRect(18, 30, 60, 58, 8, C("#b07a45"));
-                c.RoundRect(18, 30, 60, 58, 8, C("#c98f55"));
-                c.Poly(new[] { new Vector2(18, 34), new Vector2(30, 18), new Vector2(66, 18), new Vector2(78, 34) }, C("#a86c38"));
+                c.Ink(3f, C("#4a2c12"));
+                c.Draw(Sd.Union(Sd.RoundRect(18, 30, 60, 58, 8),
+                    Sd.Poly(new[] { new Vector2(18, 34), new Vector2(30, 18), new Vector2(66, 18), new Vector2(78, 34) })), C("#c98f55"));
+                c.NoInk();
+                c.Poly(new[] { new Vector2(20, 34), new Vector2(31, 20), new Vector2(65, 20), new Vector2(76, 34) }, C("#a86c38"));
                 c.RoundRect(24, 44, 48, 6, 3, C("#e45858"));          // karet gelang
                 c.Capsule(34, 62, 62, 62, 2, C("#8a5a2a", 0.6f));
                 c.Capsule(34, 72, 54, 72, 2, C("#8a5a2a", 0.6f));
