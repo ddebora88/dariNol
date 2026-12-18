@@ -67,6 +67,7 @@ namespace DariNol.Core
         public long LastSeenMs;       // milidetik sejak epoch Unix (UTC)
         public long CreatedMs;
         public bool IntroSeen;
+        public bool TutorialDone;     // tutorial memasak sudah selesai atau dilewati
 
         public int Level(UpgradeKind k) { return Upgrades[(int)k]; }
         public void SetLevel(UpgradeKind k, int v) { Upgrades[(int)k] = v; }

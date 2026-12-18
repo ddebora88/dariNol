@@ -32,6 +32,7 @@ namespace DariNol.App
         public List<EventDto> events = new List<EventDto>();
         public long lastSeenMs, createdMs;
         public bool introSeen;
+        public bool tutorialDone;
     }
 
     /// <summary>Menyimpan dan memuat progres sebagai JSON di persistentDataPath, dengan cadangan .bak.</summary>
@@ -58,6 +59,7 @@ namespace DariNol.App
                 menu = new List<string>(s.Menu), decorOwned = new List<string>(s.DecorOwned), decorActive = s.DecorActive,
                 idleCapLevel = s.IdleCapLevel, served = s.Stats.Served, left = s.Stats.Left, taps = s.Stats.Taps, tips = s.Stats.Tips,
                 lastSeenMs = s.LastSeenMs, createdMs = s.CreatedMs, introSeen = s.IntroSeen,
+                tutorialDone = s.TutorialDone,
             };
             foreach (var kv in s.Affinity) d.affinity.Add(new KvInt { k = kv.Key, v = kv.Value });
             d.daily = new DailyDto
@@ -99,7 +101,7 @@ namespace DariNol.App
                 foreach (var e in d.events)
                     if (e != null && e.key != null)
                         s.Events[e.key] = new EventProgress { Served = e.served, Claimed = e.claimed != null ? new List<int>(e.claimed) : new List<int>(), Seen = e.seen };
-            s.LastSeenMs = d.lastSeenMs; s.CreatedMs = d.createdMs; s.IntroSeen = d.introSeen;
+            s.LastSeenMs = d.lastSeenMs; s.CreatedMs = d.createdMs; s.IntroSeen = d.introSeen; s.TutorialDone = d.tutorialDone;
             s.Sanitize(nowLocal);
             return s;
         }

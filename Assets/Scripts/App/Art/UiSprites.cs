@@ -393,6 +393,16 @@ namespace DariNol.App.Art
             });
         }
 
+        /// <summary>Panah penunjuk ke bawah untuk tutorial (putih, diwarnai lewat Image.color).</summary>
+        public static Sprite ArrowDown()
+        {
+            return Icon("arrowdown", c =>
+            {
+                c.RoundRect(34, 6, 28, 46, 8, White);
+                c.Poly(new[] { new Vector2(12, 44), new Vector2(84, 44), new Vector2(48, 90) }, White);
+            });
+        }
+
         /// <summary>Badan gerobak kayu (sama dengan gerobak di gambar warung), dipasang di depan abang. 196x74.</summary>
         public static Sprite Counter()
         {

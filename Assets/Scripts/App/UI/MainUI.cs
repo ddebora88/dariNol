@@ -351,7 +351,7 @@ namespace DariNol.App.UI
             if (!g.State.IntroSeen)
             {
                 ctx.Modals.Enqueue(ctx.Modals.Dialog("Dari Nol",
-                    Cfg.Prologue + "\n\nKetuk pelanggan untuk memasak. Layani cepat untuk dapat tip. Tidak ada kalah, pelanggan yang bosan menunggu cuma pergi.",
+                    Cfg.Prologue + "\n\nIkuti petunjuk singkat untuk belajar memasak. Tidak ada kalah, pelanggan yang bosan menunggu cuma pergi.",
                     new[] { Primary("Mulai berjualan", () => { g.MarkIntroSeen(); ctx.Save(); }) }));
             }
             var p = g.State.PendingIdle;
@@ -359,6 +359,7 @@ namespace DariNol.App.UI
             var ev = g.GetEventStatus();
             if (ev != null && !ev.Seen)
                 ctx.Modals.Enqueue(ctx.Modals.Dialog(EventTitle(ev.Season), EventBody(ev.Season), new[] { Primary("Ayo mulai!", () => { g.MarkEventSeen(); ctx.Save(); }) }));
+            if (!g.State.TutorialDone && !warung.TutorialActive) warung.StartTutorial();
             if (g.PendingSettled > 0)
             {
                 ctx.Toasts.Show("Hadiah event yang belum diambil diberikan otomatis: Bintang +" + g.PendingSettled);
@@ -403,6 +404,7 @@ namespace DariNol.App.UI
             ctx.Modals.Enqueue(ctx.Modals.Dialog("Pengaturan", null, new[]
             {
                 Primary("Tutup", null),
+                Secondary("Ulangi tutorial memasak", () => { ctx.Go(Tab.Warung); if (!warung.TutorialActive) warung.StartTutorial(); }),
                 new DialogButton { Label = "Hapus semua progres", Danger = true, OnClick = ConfirmReset },
             }, prt =>
             {
