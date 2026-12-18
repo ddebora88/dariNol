@@ -28,6 +28,7 @@ namespace DariNol.Tests
             var h = Make();
             var c = SpawnOne(h.Game);
             c.MenuId = "bakwan";
+            c.Request = null; // tanpa permintaan khusus
             c.Patience = c.MaxPatience;
             h.Game.Tap(c.Id);
             Assert.That(h.Game.State.Stats.Tips, Is.EqualTo(1000));
@@ -401,6 +402,7 @@ namespace DariNol.Tests
                     tapAcc = 0;
                     Customer c = null;
                     foreach (var x in g.Queue) if (c == null || x.Patience < c.Patience) c = x;
+                    if (c != null && c.Request != null && c.Choice == null) g.Choose(c.Id, c.Request);
                     if (c != null) g.Tap(c.Id);
                 }
                 if (step % 10 == 0) BuyCheapest(g);

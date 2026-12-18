@@ -14,11 +14,13 @@ namespace DariNol.App.UI
         {
             public int CustomerId;
             public RectTransform Slot, Visual, Avatar, Body;
-            public Image Fill;
+            public Image Fill, Face, Bubble;
             public Image[] Dots;
+            public RectTransform DotsRow, OptionsRow;
             public CanvasGroup Group;
             public float Seed;
             public bool Leaving;
+            public int Mood = -1;
         }
 
         readonly UiContext ctx;
@@ -101,7 +103,7 @@ namespace DariNol.App.UI
         {
             hint = U.Node(root, "Hint");
             U.LE(hint, prefH: 56);
-            var t = U.Label(hint, "Ketuk pelanggan untuk memasak pesanannya. Cepat = tip lebih besar!", 30, U.T.InkSoft, TextAnchor.MiddleCenter);
+            var t = U.Label(hint, "Pilih permintaan pelanggan, lalu ketuk untuk memasak!", 30, U.T.InkSoft, TextAnchor.MiddleCenter);
             U.Stretch(t.rectTransform);
         }
 
@@ -243,28 +245,41 @@ namespace DariNol.App.UI
             var art = holder;
             var body = avatar.rectTransform;
 
+            // wajah suasana hati di dekat kepala pelanggan
+            var face = U.Box(visual, "Face", UiSprites.Face(0), Color.white);
+            face.preserveAspect = true;
+            Place(face.rectTransform, 0.27f, 0.74f, 0.40f, 0.98f);
+
+            // pesanan dipegang di depan pelanggan
+            var food = U.Box(visual, "Food", ctx.Art.Food(c.MenuId), Color.white);
+            food.preserveAspect = true;
+            Place(food.rectTransform, 0.22f, 0.03f, 0.40f, 0.36f);
+
             // nama
-            var name = U.Label(visual, ch != null ? ch.Name : "Pelanggan", 34, U.T.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            Place(name.rectTransform, 0.41f, 0.74f, 0.80f, 0.96f);
+            var name = U.Label(visual, ch != null ? ch.Name : "Pelanggan", 30, U.T.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Place(name.rectTransform, 0.43f, 0.80f, 0.80f, 0.97f);
             if (isEvent)
             {
                 var tag = U.Card(visual, "Tag", U.T.Accent, 14);
-                Place(tag.rectTransform, 0.80f, 0.80f, 0.97f, 0.95f);
+                Place(tag.rectTransform, 0.80f, 0.82f, 0.97f, 0.96f);
                 var tt = U.Label(tag.transform, "EVENT", 22, U.T.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
                 U.Stretch(tt.rectTransform);
             }
 
-            // pesanan
-            var food = U.Box(visual, "Food", ctx.Art.Food(c.MenuId), Color.white);
-            food.preserveAspect = true;
-            Place(food.rectTransform, 0.41f, 0.42f, 0.60f, 0.74f);
-            var order = U.Label(visual, menu.Name, 32, U.T.Ink, TextAnchor.MiddleLeft);
-            Place(order.rectTransform, 0.61f, 0.42f, 0.98f, 0.74f);
+            // balon kata: apa yang dipesan, dan permintaan khususnya
+            var bubble = U.Box(visual, "Bubble", UiSprites.Bubble(), BubbleColor(0), true);
+            Place(bubble.rectTransform, 0.41f, 0.46f, 0.98f, 0.81f);
+            var say = U.Label(bubble.transform, OrderLine(c, menu), 26, U.T.Ink, TextAnchor.MiddleLeft);
+            U.Stretch(say.rectTransform, 22, 12, 6, 16);
+            say.resizeTextForBestFit = true;
+            say.resizeTextMinSize = 16;
+            say.resizeTextMaxSize = 26;
+            say.verticalOverflow = VerticalWrapMode.Truncate;
 
             // titik kemajuan memasak
             int need = g.TapsNeeded(c.MenuId);
             var dotsRow = U.Node(visual, "Dots");
-            Place(dotsRow, 0.41f, 0.22f, 0.98f, 0.38f);
+            Place(dotsRow, 0.43f, 0.22f, 0.98f, 0.42f);
             U.HBox(dotsRow, 12, 0, TextAnchor.MiddleLeft);
             var dots = new Image[need];
             for (int i = 0; i < need; i++)
@@ -272,6 +287,30 @@ namespace DariNol.App.UI
                 var d = U.Card(dotsRow, "Dot" + i, U.T.Line, 12);
                 U.LE(d.rectTransform, prefW: 56, prefH: 26);
                 dots[i] = d;
+            }
+
+            // tombol pilihan permintaan khusus; titik masak muncul setelah memilih
+            RectTransform optionsRow = null;
+            if (c.Request != null && c.Choice == null && c.Options != null)
+            {
+                dotsRow.gameObject.SetActive(false);
+                optionsRow = U.Node(visual, "Options");
+                Place(optionsRow, 0.41f, 0.20f, 0.98f, 0.44f);
+                var hb = U.HBox(optionsRow, 8, 0, TextAnchor.MiddleCenter);
+                hb.childForceExpandHeight = true;
+                foreach (var opt in c.Options)
+                {
+                    var req = Cfg.FindRequest(opt);
+                    if (req == null) continue;
+                    string pick = opt;
+                    var b = U.Btn(optionsRow, req.Label, U.T.Accent, U.T.AccentInk, 22, () => ctx.Game.Choose(id, pick), "Opt" + opt);
+                    U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
+                    var bt = b.GetComponentInChildren<Text>();
+                    bt.rectTransform.offsetMin = new Vector2(4, 2); bt.rectTransform.offsetMax = new Vector2(-4, -2);
+                    bt.resizeTextForBestFit = true;
+                    bt.resizeTextMinSize = 14;
+                    bt.resizeTextMaxSize = 22;
+                }
             }
 
             // kesabaran
@@ -283,7 +322,7 @@ namespace DariNol.App.UI
             var cv = new CardView
             {
                 CustomerId = c.Id, Slot = slot, Visual = visual, Avatar = art, Fill = fill, Dots = dots, Group = group,
-                Body = body, Seed = c.Id * 1.7f,
+                Body = body, Seed = c.Id * 1.7f, Face = face, Bubble = bubble, DotsRow = dotsRow, OptionsRow = optionsRow,
             };
             cards[c.Id] = cv;
             UpdateDots(cv, c);
@@ -292,6 +331,42 @@ namespace DariNol.App.UI
             group.alpha = 0f;
             Anim.PopIn(visual, 0.38f, 0.7f);
             Anim.Run(Anim.Tween(0.25f, p => { if (group != null) group.alpha = p; }));
+        }
+
+        /// <summary>Kalimat pesanan di balon kata, mis. "Bakwan. Sambelnya yang banyak ya!".</summary>
+        static string OrderLine(Customer c, MenuItem menu)
+        {
+            if (string.IsNullOrEmpty(c.RequestText)) return menu.Name + " satu, ya!";
+            return menu.Name + ". " + c.RequestText;
+        }
+
+        /// <summary>Warna balon: 0 biasa, 1 permintaan dituruti, 2 salah pilih.</summary>
+        static Color BubbleColor(int state)
+        {
+            if (state == 1) return new Color(0.86f, 0.96f, 0.86f);
+            if (state == 2) return new Color(1f, 0.87f, 0.84f);
+            return new Color(1f, 0.95f, 0.85f);
+        }
+
+        /// <summary>Wajah pelanggan dari kesabaran dan pilihan pemain: 0 senang, 1 biasa, 2 gelisah, 3 kecewa.</summary>
+        static int MoodOf(Customer c, float ratio)
+        {
+            if (c.Request != null && c.Choice != null && c.Choice != c.Request) return 3;
+            if (ratio < 0.3f) return 2;
+            if (c.Request != null && c.Choice == c.Request) return 0;
+            return ratio > 0.6f ? 0 : 1;
+        }
+
+        static int MoodOf(Reaction r)
+        {
+            switch (r)
+            {
+                case Reaction.Senang: return 0;
+                case Reaction.Kesal: return 2;
+                case Reaction.Kecewa:
+                case Reaction.Pergi: return 3;
+                default: return 1;
+            }
         }
 
         static void Place(RectTransform rt, float x0, float y0, float x1, float y1)
@@ -362,12 +437,35 @@ namespace DariNol.App.UI
                     }
                     break;
                 }
+                case GameEventType.Choose:
+                {
+                    CardView cv;
+                    if (cards.TryGetValue(e.CustomerId, out cv))
+                    {
+                        if (cv.OptionsRow != null) cv.OptionsRow.gameObject.SetActive(false);
+                        cv.DotsRow.gameObject.SetActive(true);
+                        cv.Bubble.color = BubbleColor(e.Ok ? 1 : 2);
+                        Vector2 at = ctx.Fx.LocalOf(cv.Visual);
+                        if (e.Ok)
+                        {
+                            Anim.Hop(cv.Avatar, 24f, 0.25f);
+                            ctx.Fx.FloatText(at + new Vector2(60, 20), "Pas!", new Color(0.25f, 0.75f, 0.4f), 40);
+                        }
+                        else
+                        {
+                            Anim.Punch(cv.Visual, 0.05f, 0.2f);
+                            ctx.Fx.FloatText(at + new Vector2(60, 20), "Bukan itu...", U.T.Low, 36);
+                        }
+                    }
+                    break;
+                }
                 case GameEventType.Serve:
                 {
                     CardView cv;
                     if (cards.TryGetValue(e.CustomerId, out cv))
                     {
                         Vector2 at = ctx.Fx.LocalOf(cv.Visual);
+                        if (!e.Auto) ctx.Fx.Speech(ctx.Fx.LocalOf(cv.Avatar) + new Vector2(0, 40), e.Comment, UiSprites.Face(MoodOf(e.Reaction)));
                         ctx.Fx.Coins(at, e.Tip > 0 ? 11 : 6);
                         ctx.Fx.FloatText(at + new Vector2(0, 40), "+" + Fmt.Rp(e.Net), e.Tip > 0 ? new Color(1f, 0.78f, 0.2f) : new Color(0.25f, 0.75f, 0.4f));
                         Anim.Hop(cv.Avatar, 40f, 0.3f);
@@ -376,8 +474,13 @@ namespace DariNol.App.UI
                     break;
                 }
                 case GameEventType.Leave:
+                {
+                    CardView cv;
+                    if (cards.TryGetValue(e.CustomerId, out cv))
+                        ctx.Fx.Speech(ctx.Fx.LocalOf(cv.Avatar) + new Vector2(0, 40), e.Comment, UiSprites.Face(MoodOf(e.Reaction)));
                     RemoveCard(e.CustomerId, false);
                     break;
+                }
                 case GameEventType.Rush:
                     RefreshEventBar();
                     break;
@@ -400,6 +503,13 @@ namespace DariNol.App.UI
                 float breathe = 1f + 0.015f * Mathf.Sin(time * 2.6f + cv.Seed);
                 cv.Body.anchoredPosition = new Vector2(shake, 0f);
                 cv.Body.localScale = new Vector3(1f, breathe, 1f);
+                int mood = MoodOf(c, r);
+                if (mood != cv.Mood)
+                {
+                    cv.Mood = mood;
+                    cv.Face.sprite = UiSprites.Face(mood);
+                    Anim.Punch(cv.Face.rectTransform, 0.15f, 0.2f);
+                }
             }
             if (worker.gameObject.activeSelf) workerRt.anchoredPosition = new Vector2(-70f, 34f + Mathf.Abs(Mathf.Sin(time * 3f)) * 6f);
             if (glow.color.a > 0f)

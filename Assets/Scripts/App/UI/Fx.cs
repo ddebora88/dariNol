@@ -122,6 +122,42 @@ namespace DariNol.App.UI
             }));
         }
 
+        /// <summary>Balon kata yang muncul sebentar lalu memudar, mis. komentar pelanggan setelah dilayani.</summary>
+        public void Speech(Vector2 at, string text, Sprite face = null)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            var bubble = U.Box(layer, "speech", UiSprites.Bubble(), Color.white, true);
+            var rt = bubble.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.1f, 0f); // ekor balon di kiri bawah menunjuk ke pelanggan
+            rt.sizeDelta = new Vector2(440, 120);
+            rt.anchoredPosition = at;
+            float textLeft = 24f;
+            if (face != null)
+            {
+                var f = U.Box(rt, "Face", face, Color.white);
+                U.Fixed(f.rectTransform, new Vector2(0, 0.5f), new Vector2(46, 6), new Vector2(56, 56));
+                textLeft = 82f;
+            }
+            var t = U.Label(rt, text, 28, new Color(0.2f, 0.13f, 0.08f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            U.Stretch(t.rectTransform, textLeft, 20, 10, 26);
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 20;
+            t.resizeTextMaxSize = 28;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            var group = rt.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            Anim.Run(Anim.Tween(2.2f, p =>
+            {
+                if (rt == null) return;
+                float s = p < 0.08f ? Mathf.Lerp(0.5f, 1.05f, p / 0.08f) : p < 0.14f ? Mathf.Lerp(1.05f, 1f, (p - 0.08f) / 0.06f) : 1f;
+                rt.localScale = new Vector3(s, s, 1f);
+                rt.anchoredPosition = at + new Vector2(0f, 30f * p);
+                group.alpha = p < 0.75f ? 1f : 1f - (p - 0.75f) / 0.25f;
+                if (p >= 1f) Destroy(rt.gameObject);
+            }));
+        }
+
         void Update()
         {
             float dt = Time.unscaledDeltaTime;

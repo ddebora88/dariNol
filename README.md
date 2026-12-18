@@ -7,6 +7,8 @@ Game simulasi usaha kecil yang santai, dibuat dengan **Unity 6 (LTS)**. Mulai da
 ## Cara main
 
 - **Ketuk pelanggan** untuk memasak pesanannya. Layani cepat = **tip** sampai 50% harga. Pelanggan yang bosan menunggu cuma pergi, tanpa denda.
+- **Permintaan khusus**: sekitar separuh pelanggan minta sesuatu lewat balon kata (pedas, garing, tawar, atau dibungkus). Pilih tombol yang pas sebelum menyajikan: benar = tip ekstra 20% dan keakraban lebih cepat, salah atau lupa = tanpa tip. Pelanggan langganan cenderung minta hal yang sama ("Seperti biasa ya").
+- **Ekspresi dan komentar**: wajah pelanggan berubah sesuai suasana hati (senang, biasa, gelisah, kecewa), dan mereka berkomentar setelah dilayani atau saat pergi.
 - Pakai uang untuk **upgrade** (alat masak, bumbu, meja, karyawan) dan **membuka resep** baru.
 - Naik **tahap** lewat omzet: Gerobak → Warung Tenda → Warung Permanen → Rumah Makan → Jaringan Cabang.
 - **Karyawan** (tahap 3) melayani otomatis dan tetap berjualan saat game ditutup (hasil idle, maks. 4 jam).

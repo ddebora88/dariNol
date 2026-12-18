@@ -56,7 +56,20 @@ namespace DariNol.Core
         public int Stage;          // muncul mulai tahap
         public Season Season;      // None = datang kapan saja; selain itu hanya saat event
         public string Fav;         // menu favorit
+        public string FavReq;      // permintaan khusus yang biasa diminta (id dari Cfg.Requests), boleh null
         public Story[] Stories;
+    }
+
+    /// <summary>Reaksi pelanggan yang ditampilkan lewat wajah dan komentar.</summary>
+    public enum Reaction { Biasa, Senang, Kecewa, Kesal, Pergi }
+
+    /// <summary>Permintaan khusus pelanggan, mis. pedas atau dibungkus.</summary>
+    public sealed class RequestDef
+    {
+        public string Id;
+        public string Label;               // teks tombol
+        public Func<string, bool> Fits;    // menu mana yang cocok dengan permintaan ini
+        public string[] Asks;              // cara pelanggan mengucapkannya
     }
 
     public sealed class DecorTheme
@@ -243,39 +256,85 @@ namespace DariNol.Core
 
         public static readonly Character[] Characters =
         {
-            new Character { Id = "dedi", Name = "Bang Dedi", Role = "Driver ojol", Stage = 1, Fav = "bakwan", Stories = new[] {
+            new Character { Id = "dedi", Name = "Bang Dedi", Role = "Driver ojol", Stage = 1, Fav = "bakwan", FavReq = "bungkus", Stories = new[] {
                 S(3, "Bang Dedi parkir motornya miring: \"Bakwan dua, Mbak/Mas. Cepetan ya, orderan lagi rame!\""),
                 S(10, "\"Dulu saya juga kena PHK, jadi ojol deh. Awalnya malu, sekarang malah punya langganan di mana-mana.\""),
                 S(25, "\"Kalau nanti buka cabang, saya jadi tukang antar pertama ya. Gratis ongkir buat gorengan sendiri!\"") } },
-            new Character { Id = "rini", Name = "Rini", Role = "Mahasiswa semester akhir", Stage = 1, Fav = "mendoan", Stories = new[] {
+            new Character { Id = "rini", Name = "Rini", Role = "Mahasiswa semester akhir", Stage = 1, Fav = "mendoan", FavReq = "pedas", Stories = new[] {
                 S(3, "Rini mengetik di laptop sambil menunggu: \"Mendoannya jangan terlalu garing, ya. Skripsi bikin lapar.\""),
                 S(10, "\"Revisi ketiga, Kak. Tapi tiap makan mendoan di sini rasanya dosen pembimbing jadi lebih sabar.\""),
                 S(25, "\"Aku lulus! Traktiran pertama dari gaji pertamaku nanti di sini, janji.\"") } },
-            new Character { Id = "hadi", Name = "Pak Hadi", Role = "Pegawai kantoran", Stage = 2, Fav = "kopi", Stories = new[] {
+            new Character { Id = "hadi", Name = "Pak Hadi", Role = "Pegawai kantoran", Stage = 2, Fav = "kopi", FavReq = "tawar", Stories = new[] {
                 S(3, "Pak Hadi merapikan dasi: \"Kopi tubruk satu. Jangan pakai gula, hidup sudah cukup manis.\""),
                 S(10, "\"Kantor lagi efisiensi. Saya jadi sering mampir sini, lebih tenang daripada rapat.\""),
                 S(25, "\"Kalau saya dirumahkan, boleh nggak nyuci piring di sini? Bercanda... tapi serius juga sedikit.\"") } },
-            new Character { Id = "tini", Name = "Bu Tini", Role = "Ketua arisan RT", Stage = 2, Fav = "esteh", Stories = new[] {
+            new Character { Id = "tini", Name = "Bu Tini", Role = "Ketua arisan RT", Stage = 2, Fav = "esteh", FavReq = "bungkus", Stories = new[] {
                 S(3, "Bu Tini datang bersama rombongan: \"Es teh sepuluh! Arisan kali ini tuan rumahnya kamu, Nak.\""),
                 S(10, "\"Resep sambal Ibu itu rahasia keluarga lho. Tapi buat kamu, boleh Ibu bocorkan satu bahan.\""),
                 S(25, "\"Semua ibu-ibu sudah bilang: warungmu paling enak di RT ini. Kami bangga.\"") } },
-            new Character { Id = "joko", Name = "Joko", Role = "Anak kos, gamer begadang", Stage = 3, Fav = "mie", Stories = new[] {
+            new Character { Id = "joko", Name = "Joko", Role = "Anak kos, gamer begadang", Stage = 3, Fav = "mie", FavReq = "pedas", Stories = new[] {
                 S(3, "Joko menguap lebar: \"Mie rebus ya. Semalam push rank, sekarang push perut.\""),
                 S(10, "\"Dompet tanggal tua itu nyata. Tapi warung ini nggak pernah bikin saya merasa miskin.\""),
                 S(25, "\"Saya mau bikin game tentang warung ini. Kalau laku, saya traktir satu RT!\"") } },
-            new Character { Id = "slamet", Name = "Pak Slamet", Role = "Satpam komplek", Stage = 3, Fav = "nasgor", Stories = new[] {
+            new Character { Id = "slamet", Name = "Pak Slamet", Role = "Satpam komplek", Stage = 3, Fav = "nasgor", FavReq = "pedas", Stories = new[] {
                 S(3, "Pak Slamet menepuk perut: \"Nasi goreng satu, pedas. Sudah patroli keliling, sekarang giliran perut.\""),
                 S(10, "\"Dua puluh tahun jaga malam. Warung yang buka sampai larut itu penyelamat kami.\""),
                 S(25, "\"Tenang, warungmu aman. Saya yang jaga. Bayarannya nasi goreng, deal?\"") } },
-            new Character { Id = "soleh", Name = "Pak Haji Soleh", Role = "Takmir masjid", Stage = 1, Season = Season.Ramadan, Fav = "kolak", Stories = new[] {
+            new Character { Id = "soleh", Name = "Pak Haji Soleh", Role = "Takmir masjid", Stage = 1, Season = Season.Ramadan, Fav = "kolak", FavReq = "bungkus", Stories = new[] {
                 S(3, "Pak Haji Soleh tersenyum: \"Kolaknya manis, Nak. Sebelum azan nanti, Bapak mau bawa sepuluh bungkus untuk jamaah.\""),
                 S(8, "\"Rezeki itu kalau dibagi malah bertambah. Kamu sudah buktikan sendiri dari gerobak kecil ini.\""),
                 S(15, "\"Tahun depan, Bapak mau minta kamu jadi penyedia takjil tetap masjid. Insyaallah, ya.\"") } },
-            new Character { Id = "bayu", Name = "Mas Bayu", Role = "Perantau yang pulang kampung", Stage = 1, Season = Season.Lebaran, Fav = "opor", Stories = new[] {
+            new Character { Id = "bayu", Name = "Mas Bayu", Role = "Perantau yang pulang kampung", Stage = 1, Season = Season.Lebaran, Fav = "opor", FavReq = "bungkus", Stories = new[] {
                 S(3, "Mas Bayu turun dari bus sambil menenteng koper: \"Akhirnya sampai! Opor di sini rasanya persis masakan ibu.\""),
                 S(6, "\"Setahun merantau, rasanya kangen sama hal-hal kecil. Termasuk suara wajan warung ini.\""),
                 S(12, "\"Tahun depan saya pulang bawa cerita besar. Dan kamu, bawa warung yang lebih besar lagi, ya!\"") } },
         };
+
+        // ---------- permintaan khusus dan reaksi pelanggan ----------
+
+        public const double RequestChance = 0.5;      // peluang pelanggan punya permintaan khusus
+        public const double RequestBonus = 0.2;       // tip tambahan 20% harga jika permintaan dituruti
+        public const double FavReqChance = 0.7;       // pelanggan langganan cenderung minta hal yang sama
+        public const int RequestOptions = 3;          // jumlah tombol pilihan di kartu pelanggan
+
+        static readonly string[] Drinks = { "esteh", "kopi", "cendol", "esbuah" };
+        static readonly string[] Sweets = { "pisgor", "kolak", "nastar", "lapis" };
+        static readonly string[] Gorengan = { "bakwan", "mendoan", "pisgor" };
+
+        public static readonly RequestDef[] Requests =
+        {
+            new RequestDef { Id = "pedas", Label = "Pedas",
+                Fits = m => Array.IndexOf(Drinks, m) < 0 && Array.IndexOf(Sweets, m) < 0,
+                Asks = new[] { "Sambelnya yang banyak ya!", "Cabe rawitnya tambahin, dong!", "Yang pedes, ya!" } },
+            new RequestDef { Id = "garing", Label = "Garing",
+                Fits = m => Array.IndexOf(Gorengan, m) >= 0,
+                Asks = new[] { "Gorengnya yang kering, ya!", "Yang garing, kriuk-kriuk!", "Jangan lembek, yang krispi!" } },
+            new RequestDef { Id = "tawar", Label = "Tawar",
+                Fits = m => m == "esteh" || m == "kopi",
+                Asks = new[] { "Nggak usah pakai gula, ya.", "Lagi diet, gulanya jangan.", "Yang pahit aja, tanpa gula." } },
+            new RequestDef { Id = "bungkus", Label = "Bungkus",
+                Fits = m => true,
+                Asks = new[] { "Dibungkus ya, buat di rumah.", "Bawa pulang aja, dibungkus.", "Dibungkus, ya. Buru-buru nih!" } },
+        };
+
+        public static RequestDef FindRequest(string id)
+        {
+            foreach (var r in Requests) if (r.Id == id) return r;
+            return null;
+        }
+
+        /// <summary>Komentar pelanggan setelah dilayani atau saat pergi. {req} diganti nama permintaannya.</summary>
+        public static string[] Comments(Reaction r)
+        {
+            switch (r)
+            {
+                case Reaction.Senang: return new[] { "Wah, enak banget!", "Mantap, langganan deh!", "Cepet banget, makasih ya!", "Pas! Persis yang aku mau." };
+                case Reaction.Kecewa: return new[] { "Lho, aku kan minta {req}...", "Yah, bukan {req}. Ya udah deh.", "Hmm, kok nggak {req}?" };
+                case Reaction.Kesal: return new[] { "Kok lama sih...", "Akhirnya jadi juga.", "Hampir aja aku pergi." };
+                case Reaction.Pergi: return new[] { "Kelamaan, nggak jadi deh!", "Aduh, aku duluan ya.", "Lain kali aja deh." };
+                default: return new[] { "Makasih ya!", "Oke, sip.", "Lumayan." };
+            }
+        }
 
         public static Character FindCharacter(string id)
         {
