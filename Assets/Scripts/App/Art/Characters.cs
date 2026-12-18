@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace DariNol.App.Art
 {
-    public enum Acc { Glasses, Cap, Hijab, Peci, Helmet, Headphones, Bun, Tie, Beard, GradCap, SecurityCap, Suitcase, Apron, Headband }
+    public enum Acc { Glasses, Cap, Hijab, Peci, Helmet, Headphones, Bun, Tie, Beard, GradCap, SecurityCap, Suitcase, Apron, Headband, Towel }
 
     public sealed class CharStyle
     {
@@ -37,7 +37,7 @@ namespace DariNol.App.Art
                 case "joko": return S("#d9a066", "#2b1b12", "#6f7a8a", "#3a3a3a", 2, Acc.Headphones);
                 case "slamet": return S("#a8683f", "#1b1b1b", "#2c3e68", "#2c3e68", 0, Acc.SecurityCap);
                 case "soleh": return S("#d9a066", "#f0f0f0", "#fafafa", "#151515", 3, Acc.Peci, Acc.Beard);
-                case "abang": return S("#c98b5e", "#1b1b1b", "#f4f4f4", "#d9473f", 0, Acc.Headband, Acc.Apron); // pemilik warung (pemain)
+                case "abang": return S("#c98b5e", "#1b1b1b", "#f4f4f4", "#d9473f", 0, Acc.Headband, Acc.Apron, Acc.Towel); // pemilik warung (pemain): penjual gorengan dengan handuk di bahu
                 case "bayu": return S("#d9a066", "#1b1b1b", "#ef8a3c", "#2c6fb0", 0, Acc.Cap, Acc.Suitcase);
                 default: return S("#e0a97a", "#2b1b12", "#4a90d9", "#2b2b2b", 0);
             }
@@ -190,6 +190,18 @@ namespace DariNol.App.Art
                 c.NoInk();
                 c.Capsule(84, 205, 108, 205, 1.2f, Hex.Dark(accent, 0.15f));
                 c.Capsule(105, 196, 105, 214, 2.2f, Hex.C("#f2c230")); // sutil di kantong
+                c.Ink(Ink, dark);
+            }
+
+            if (Has(s, Acc.Towel))
+            {
+                // handuk kecil tersampir di bahu kiri, khas abang gorengan
+                var towel = Sd.Union(Sd.Capsule(60, 150, 82, 146, 9), Sd.RoundRect(52, 148, 20, 50, 8));
+                c.Draw(towel, Hex.C("#ffd45a"));
+                c.NoInk();
+                c.Crescent(towel, -5, 0, Hex.C("#e8b23a"));
+                c.Inside(Sd.Rect(50, 184, 26, 4), towel, Hex.C("#d9473f"));
+                c.Inside(Sd.Rect(50, 190, 26, 2.5f), towel, Hex.C("#d9473f"));
                 c.Ink(Ink, dark);
             }
 

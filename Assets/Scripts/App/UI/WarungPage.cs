@@ -208,7 +208,7 @@ namespace DariNol.App.UI
         }
 
         /// <summary>
-        /// Tahap 1: abang berdiri di belakang gerobak di tengah gambar (badan gerobak digambar ulang di depannya).
+        /// Tahap 1: abang berdiri di belakang gerobak, di samping etalase gorengan (badan gerobak digambar ulang di depannya).
         /// Tahap lain: gerobak kecil sendiri di sisi kiri, supaya tidak menutupi bangunan.
         /// </summary>
         void LayoutKitchen(int stage)
@@ -216,11 +216,12 @@ namespace DariNol.App.UI
             kitchenStage = stage;
             float cx = stage == 1 ? 270f : 100f;  // tengah gerobak
             float ct = stage == 1 ? 146f : 166f;  // tinggi permukaan meja gerobak
-            PlaceScene(abangRt, cx - 49, ct - 106, cx + 49, ct + 24);
+            float ax = stage == 1 ? 300f : cx;   // abang dan wajan; tahap 1 bergeser ke kanan, etalase gorengan di kiri
+            PlaceScene(abangRt, ax - 49, ct - 106, ax + 49, ct + 24);
             PlaceScene(counterRt, cx - 102, ct - 4, cx + 102, ct + 78); // gerobak 196x74 + tepi 4
-            PlaceScene(flameRt, cx - 18, ct - 14, cx + 18, ct + 6);
-            PlaceScene(wokRt, cx - 45, ct - 28, cx + 45, ct + 17);
-            PlaceScene(wokFoodRt, cx - 19, ct - 40, cx + 19, ct - 4);
+            PlaceScene(flameRt, ax - 18, ct - 14, ax + 18, ct + 6);
+            PlaceScene(wokRt, ax - 45, ct - 28, ax + 45, ct + 17);
+            PlaceScene(wokFoodRt, ax - 19, ct - 40, ax + 19, ct - 4);
             if (stage == 1) PlaceScene(stepRt, 6, 44, 166, 104);
             else PlaceScene(stepRt, cx + 54, ct - 120, cx + 244, ct - 62);
         }
