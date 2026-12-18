@@ -285,6 +285,10 @@ namespace DariNol.App.UI
                     if (e.Ok) ctx.Audio.Reward(); else ctx.Audio.Error();
                     warung.OnEvent(e);
                     break;
+                case GameEventType.Redo:
+                    ctx.Audio.Click();
+                    warung.OnEvent(e);
+                    break;
                 case GameEventType.Stage:
                     ctx.Audio.Stage();
                     ctx.Fx.Confetti(70);
