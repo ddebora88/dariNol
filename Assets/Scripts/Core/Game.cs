@@ -285,8 +285,8 @@ namespace DariNol.Core
             }
             TickRush(dt);
 
-            // pelanggan datang
-            spawnTimer -= dt;
+            // pelanggan datang (tidak saat tutorial, supaya pemain bisa belajar dengan tenang)
+            if (!Calm) spawnTimer -= dt;
             if (spawnTimer <= 0)
             {
                 if (Queue.Count < Slots()) Spawn();
@@ -297,7 +297,7 @@ namespace DariNol.Core
             foreach (var c in new List<Customer>(Queue))
             {
                 if (c.Frying) c.Doneness = Math.Min(Cfg.DoneCap, c.Doneness + dt / Cfg.FryTime);
-                c.Patience -= dt;
+                if (!Calm) c.Patience -= dt;
                 if (c.Patience <= 0)
                 {
                     Queue.Remove(c);
@@ -307,7 +307,7 @@ namespace DariNol.Core
             }
 
             // karyawan melayani otomatis
-            int lvl = State.Level(UpgradeKind.Karyawan);
+            int lvl = Calm ? 0 : State.Level(UpgradeKind.Karyawan);
             if (lvl > 0)
             {
                 empTimer += dt;
@@ -700,6 +700,40 @@ namespace DariNol.Core
         }
 
         public void MarkIntroSeen() { State.IntroSeen = true; }
+
+        // ---------- tutorial ----------
+
+        /// <summary>Selama tutorial: pelanggan tidak kehilangan kesabaran dan tidak ada pelanggan baru.</summary>
+        public bool Calm { get; private set; }
+        public int TutorialCustomerId { get; private set; } = -1;
+
+        /// <summary>
+        /// Memulai tutorial memasak: antrean dikosongkan, lalu datang satu pelanggan latihan
+        /// (bakwan, minta pedas) yang sabar menunggu.
+        /// </summary>
+        public Customer StartTutorial()
+        {
+            Calm = true;
+            Queue.Clear();
+            var c = new Customer
+            {
+                Id = nextId++, CharId = null, AvatarSeed = 7, MenuId = "bakwan",
+                Patience = Cfg.BasePatience, MaxPatience = Cfg.BasePatience,
+                Request = "pedas", RequestText = "Sambelnya yang banyak ya!",
+            };
+            TutorialCustomerId = c.Id;
+            Queue.Add(c);
+            Emit(new GameEvent { Type = GameEventType.Spawn, CustomerId = c.Id });
+            return c;
+        }
+
+        public void FinishTutorial()
+        {
+            Calm = false;
+            TutorialCustomerId = -1;
+            State.TutorialDone = true;
+            spawnTimer = Math.Min(spawnTimer, 1.5);
+        }
 
         // ---------- event musiman ----------
 

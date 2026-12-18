@@ -279,4 +279,36 @@ namespace DariNol.Tests
             Assert.That(c.Cooked, Is.EqualTo(Cook.Pas));
         }
     }
+
+    [TestFixture]
+    public class TutorialTests
+    {
+        [Test]
+        public void Tutorial_SatuPelangganLatihan_YangSabar_TanpaPelangganBaru()
+        {
+            var h = Make();
+            SpawnOne(h.Game);
+            var c = h.Game.StartTutorial();
+            Assert.That(h.Game.Queue.Count, Is.EqualTo(1));
+            Assert.That(c.MenuId, Is.EqualTo("bakwan"));
+            Assert.That(c.Request, Is.EqualTo("pedas"));
+            Assert.That(h.Game.Calm, Is.True);
+            for (int i = 0; i < 600; i++) h.Game.Tick(0.1); // 60 detik
+            Assert.That(h.Game.Queue.Count, Is.EqualTo(1));
+            Assert.That(c.Patience, Is.EqualTo(c.MaxPatience));
+        }
+
+        [Test]
+        public void SetelahTutorial_PelangganDatangLagi_DanTersimpan()
+        {
+            var h = Make();
+            var c = h.Game.StartTutorial();
+            Layani(h.Game, c);
+            h.Game.FinishTutorial();
+            Assert.That(h.Game.State.TutorialDone, Is.True);
+            Assert.That(h.Game.Calm, Is.False);
+            for (int i = 0; i < 100; i++) h.Game.Tick(0.1);
+            Assert.That(h.Game.Queue.Count, Is.GreaterThan(0));
+        }
+    }
 }

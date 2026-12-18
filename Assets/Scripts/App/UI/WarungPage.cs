@@ -62,6 +62,7 @@ namespace DariNol.App.UI
             BuildBanner();
             BuildHint();
             BuildCardsArea();
+            BuildCoach();
             Refresh();
         }
 
@@ -200,7 +201,7 @@ namespace DariNol.App.UI
                 U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
                 panelButtons[exId] = b;
             }
-            var serve = U.Btn(panel, "Sajikan", U.T.Good, Color.white, 34, () => { if (focusId >= 0) ctx.Game.Tap(focusId); }, "Serve");
+            var serve = panelServe = U.Btn(panel, "Sajikan", U.T.Good, Color.white, 34, () => { if (focusId >= 0) ctx.Game.Tap(focusId); }, "Serve");
             U.LE((RectTransform)serve.transform, minW: 0, prefW: 10, flexW: 1.3f);
             panel.gameObject.SetActive(false);
             LayoutKitchen(1);
@@ -407,6 +408,147 @@ namespace DariNol.App.UI
             if (d < min) return Color.Lerp(pale, Color.white, d / (float)min);
             if (d <= burn) return Color.white;
             return Color.Lerp(Color.white, dark, (d - (float)burn) / 0.3f);
+        }
+
+        // ---------- tutorial memasak ----------
+
+        RectTransform coach, arrow;
+        Text coachText, coachStep;
+        Button coachOk;
+        int tutStep = -1;
+        string tutNote = "";
+        Button panelServe;
+
+        public bool TutorialActive { get { return tutStep >= 0; } }
+
+        void BuildCoach()
+        {
+            coach = U.Node(root, "Coach");
+            coach.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            coach.anchorMin = new Vector2(0f, 0f); coach.anchorMax = new Vector2(1f, 0f);
+            coach.pivot = new Vector2(0.5f, 0f);
+            coach.sizeDelta = new Vector2(-40f, 330f);
+            coach.anchoredPosition = new Vector2(0f, 20f);
+            var bg = U.Card(coach, "Bg", U.T.Surface, 32);
+            U.Stretch(bg.rectTransform);
+            bg.raycastTarget = true;
+            var stroke = U.Stroke(coach, "Stroke", U.T.Accent, 32, 6f);
+            U.Stretch(stroke.rectTransform);
+            coachStep = U.Label(coach, "", 28, U.T.AccentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Place(coachStep.rectTransform, 0.04f, 0.78f, 0.96f, 0.96f);
+            coachText = U.Label(coach, "", 34, U.T.Ink, TextAnchor.UpperLeft);
+            Place(coachText.rectTransform, 0.04f, 0.26f, 0.96f, 0.78f);
+            coachText.resizeTextForBestFit = true;
+            coachText.resizeTextMinSize = 20;
+            coachText.resizeTextMaxSize = 34;
+            coachText.verticalOverflow = VerticalWrapMode.Truncate;
+            var skip = U.Btn(coach, "Lewati", U.T.Line, U.T.InkSoft, 28, () => EndTutorial(), "Skip");
+            Place((RectTransform)skip.transform, 0.04f, 0.05f, 0.30f, 0.22f);
+            coachOk = U.Btn(coach, "Mulai berjualan!", U.T.Good, Color.white, 30, () => EndTutorial(), "Ok");
+            Place((RectTransform)coachOk.transform, 0.50f, 0.05f, 0.96f, 0.22f);
+            coach.gameObject.SetActive(false);
+
+            var a = U.Box(root, "Arrow", UiSprites.ArrowDown(), U.T.Accent);
+            a.preserveAspect = true;
+            arrow = a.rectTransform;
+            arrow.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            arrow.anchorMin = arrow.anchorMax = new Vector2(0.5f, 0.5f);
+            arrow.pivot = new Vector2(0.5f, 0f);
+            arrow.sizeDelta = new Vector2(90f, 90f);
+            arrow.gameObject.SetActive(false);
+        }
+
+        /// <summary>Memulai tutorial memasak dengan satu pelanggan latihan yang sabar.</summary>
+        public void StartTutorial()
+        {
+            var g = ctx.Game;
+            g.StartTutorial();
+            foreach (var id in new List<int>(cards.Keys))
+                if (!g.Queue.Exists(x => x.Id == id)) RemoveCard(id, false);
+            SyncSlots();
+            tutNote = "";
+            SetTutStep(0);
+        }
+
+        void EndTutorial()
+        {
+            tutStep = -1;
+            coach.gameObject.SetActive(false);
+            arrow.gameObject.SetActive(false);
+            ctx.Game.FinishTutorial();
+            if (ctx.Save != null) ctx.Save();
+        }
+
+        void SetTutStep(int step)
+        {
+            tutStep = step;
+            coach.gameObject.SetActive(true);
+            coach.SetAsLastSibling();
+            arrow.SetAsLastSibling();
+            string text;
+            switch (step)
+            {
+                case 0: text = "Ada pelanggan datang! Ketuk kartunya untuk mulai memasak. Abang akan mencelup adonan lalu menggorengnya di wajan."; break;
+                case 1: text = "Bakwan sedang digoreng. Lihat bar di atas gerobak: tunggu sampai HIJAU, lalu ketuk wajan untuk mengangkat. Terlalu cepat = mentah, terlambat = gosong."; break;
+                case 2: text = "Baca balon kata pelanggan: dia minta PEDAS. Tekan tombol Sambal.\n(Pedas = Sambal, manis = Gula, dibawa pulang = Bungkus, garing = goreng lebih lama.)"; break;
+                case 3: text = "Sekarang tekan Sajikan untuk memberikan pesanannya."; break;
+                default: text = "Mantap, itu dia caranya! Pesanan yang matang pas dan sesuai permintaan memberi tip lebih besar. Kalau ramai, pilih pelanggan yang paling lama menunggu dulu."; break;
+            }
+            coachStep.text = step < 4 ? "Tutorial " + (step + 1) + "/4" : "Tutorial selesai";
+            coachText.text = tutNote + text;
+            tutNote = "";
+            coachOk.gameObject.SetActive(step >= 4);
+            Anim.PopIn(coach, 0.25f, 0.9f);
+        }
+
+        void TutorialOnEvent(GameEvent e)
+        {
+            if (tutStep < 0 || e.CustomerId != ctx.Game.TutorialCustomerId) return;
+            switch (e.Type)
+            {
+                case GameEventType.Fry:
+                    if (tutStep == 0) SetTutStep(1);
+                    break;
+                case GameEventType.Finish:
+                    if (e.Cook == Cook.Mentah) tutNote = "Masih mentah, tidak apa-apa, nanti coba tunggu sampai hijau. ";
+                    else if (e.Cook == Cook.Gosong) tutNote = "Kelewatan sampai gosong, tidak apa-apa, lain kali angkat lebih cepat. ";
+                    else tutNote = "Pas! ";
+                    if (tutStep <= 1) SetTutStep(2);
+                    break;
+                case GameEventType.Extra:
+                    tutNote = e.Ok ? "Sip, sambalnya dituang! " : "Itu bukan yang diminta, tapi tidak apa-apa. ";
+                    if (tutStep <= 2) SetTutStep(3);
+                    break;
+                case GameEventType.Serve:
+                case GameEventType.Leave:
+                    SetTutStep(4);
+                    break;
+            }
+        }
+
+        RectTransform TutTarget()
+        {
+            CardView cv;
+            switch (tutStep)
+            {
+                case 0: return cards.TryGetValue(ctx.Game.TutorialCustomerId, out cv) && !cv.Leaving ? cv.Visual : null;
+                case 1: return wokRt;
+                case 2:
+                    Button b;
+                    return panelButtons.TryGetValue("sambal", out b) && b.gameObject.activeInHierarchy ? (RectTransform)b.transform : null;
+                case 3: return panelServe != null && panelServe.gameObject.activeInHierarchy ? (RectTransform)panelServe.transform : null;
+                default: return null;
+            }
+        }
+
+        void TutorialFrame(float time)
+        {
+            if (tutStep < 0) return;
+            var t = TutTarget();
+            arrow.gameObject.SetActive(t != null);
+            if (t == null) return;
+            arrow.position = t.TransformPoint(new Vector3(t.rect.center.x, t.rect.yMax, 0f));
+            arrow.anchoredPosition += new Vector2(0f, 6f + Mathf.Abs(Mathf.Sin(time * 5f)) * 22f);
         }
 
         void BuildHint()
@@ -764,6 +906,7 @@ namespace DariNol.App.UI
         public void OnEvent(GameEvent e)
         {
             var g = ctx.Game;
+            TutorialOnEvent(e);
             switch (e.Type)
             {
                 case GameEventType.Spawn:
@@ -901,6 +1044,7 @@ namespace DariNol.App.UI
                 }
             }
             KitchenFrame(time);
+            TutorialFrame(time);
             if (worker.gameObject.activeSelf) workerRt.anchoredPosition = new Vector2(-70f, 34f + Mathf.Abs(Mathf.Sin(time * 3f)) * 6f);
             if (glow.color.a > 0f)
             {
