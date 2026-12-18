@@ -99,7 +99,7 @@ namespace DariNol.Tests
                 var c = SpawnOne(g);
                 if (c == null) break;
                 if (Cfg.IsEventMenu(c.MenuId)) eventOrders++;
-                g.Tap(c.Id); g.Tap(c.Id); g.Tap(c.Id);
+                Layani(g, c);
                 g.Queue.Clear();
             }
             Assert.That(eventOrders, Is.GreaterThan(5));
@@ -114,7 +114,7 @@ namespace DariNol.Tests
             var g = Make(Season.Ramadan).Game;
             var c = SpawnOne(g);
             c.MenuId = "bakwan";
-            g.Tap(c.Id);
+            Layani(g, c);
             Assert.That(g.GetEventStatus().Served, Is.EqualTo(0));
         }
 
@@ -135,15 +135,16 @@ namespace DariNol.Tests
 
             var c = SpawnOne(g);
             c.MenuId = "bakwan";
-            c.Patience = c.MaxPatience * 0.1; // tanpa tip
-            g.Tap(c.Id); // laba 1.000 selama rush
+            c.Request = null;
+            c.Patience = c.MaxPatience * 0.1; // tanpa tip kecepatan
+            Layani(g, c); // laba 1.000 + bonus matang pas 200 selama rush
             long before = g.State.Money;
-            Assert.That(before, Is.EqualTo(1000));
+            Assert.That(before, Is.EqualTo(1200));
 
             for (int i = 0; i < (Cfg.RushDuration + 2) * 10 && g.GetRushState().Value.Active; i++) g.Tick(0.1);
             var buka = h.Events.Find(e => e.Type == GameEventType.Buka);
-            Assert.That(buka.Bonus, Is.EqualTo(250));
-            Assert.That(g.State.Money, Is.EqualTo(before + 250));
+            Assert.That(buka.Bonus, Is.EqualTo(300));
+            Assert.That(g.State.Money, Is.EqualTo(before + 300));
             Assert.That(g.GetRushState().Value.Active, Is.False);
         }
 
@@ -177,9 +178,10 @@ namespace DariNol.Tests
             var g = Make(Season.Lebaran).Game;
             var c = SpawnOne(g);
             c.MenuId = "bakwan";
+            c.Request = null;
             c.Patience = c.MaxPatience;
-            g.Tap(c.Id);
-            Assert.That(g.State.Stats.Tips, Is.EqualTo(2000)); // 100% dari Rp 2.000 (biasanya 50%)
+            Layani(g, c);
+            Assert.That(g.State.Stats.Tips, Is.EqualTo(2200)); // 100% dari Rp 2.000 (biasanya 50%) + 10% matang pas
         }
 
         [Test]

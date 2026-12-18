@@ -47,6 +47,23 @@ namespace DariNol.Tests
             return g.Queue.Count > 0 ? g.Queue[0] : null;
         }
 
+        /// <summary>
+        /// Melayani pelanggan seperti pemain: menyiapkan bahan, mengangkat dari wajan pada kematangan tertentu
+        /// (null = pas, termasuk lebih lama untuk garing), memberi tambahan yang diminta, lalu menyajikan.
+        /// </summary>
+        public static void Layani(Game g, Customer c, double? doneness = null, bool turutiPermintaan = true)
+        {
+            for (int i = 0; i < 10 && g.Queue.Contains(c) && !c.Finishing; i++)
+            {
+                if (c.Frying) c.Doneness = doneness ?? (c.Garing ? 1.1 : 0.7);
+                g.Tap(c.Id);
+            }
+            if (!g.Queue.Contains(c)) return;
+            var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+            if (turutiPermintaan && req != null && req.Extra != null) g.AddExtra(c.Id, req.Extra);
+            g.Tap(c.Id); // sajikan
+        }
+
         public static double Avg(Func<double> fn, int n)
         {
             double t = 0;

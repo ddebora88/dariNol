@@ -60,6 +60,9 @@ namespace DariNol.Core
         public Story[] Stories;
     }
 
+    /// <summary>Hasil memasak di wajan. None = tidak dimasak (minuman) atau disajikan karyawan.</summary>
+    public enum Cook { None, Mentah, Pas, Gosong }
+
     /// <summary>Reaksi pelanggan yang ditampilkan lewat wajah dan komentar.</summary>
     public enum Reaction { Biasa, Senang, Kecewa, Kesal, Pergi }
 
@@ -67,9 +70,19 @@ namespace DariNol.Core
     public sealed class RequestDef
     {
         public string Id;
-        public string Label;               // teks tombol
+        public string Label;               // nama singkat, dipakai di komentar
         public Func<string, bool> Fits;    // menu mana yang cocok dengan permintaan ini
         public string[] Asks;              // cara pelanggan mengucapkannya
+        public string Extra;               // tambahan di langkah akhir yang memenuhinya; null = lewat cara masak (garing)
+    }
+
+    /// <summary>Tambahan di langkah akhir sebelum menyajikan.</summary>
+    public sealed class ExtraDef
+    {
+        public string Id;
+        public string Label;               // teks tombol
+        public string Done;                // teks saat dilakukan, mis. "+ Sambal"
+        public Func<string, bool> Fits;
     }
 
     public sealed class DecorTheme
@@ -264,11 +277,11 @@ namespace DariNol.Core
                 S(3, "Rini mengetik di laptop sambil menunggu: \"Mendoannya jangan terlalu garing, ya. Skripsi bikin lapar.\""),
                 S(10, "\"Revisi ketiga, Kak. Tapi tiap makan mendoan di sini rasanya dosen pembimbing jadi lebih sabar.\""),
                 S(25, "\"Aku lulus! Traktiran pertama dari gaji pertamaku nanti di sini, janji.\"") } },
-            new Character { Id = "hadi", Name = "Pak Hadi", Role = "Pegawai kantoran", Stage = 2, Fav = "kopi", FavReq = "tawar", Stories = new[] {
+            new Character { Id = "hadi", Name = "Pak Hadi", Role = "Pegawai kantoran", Stage = 2, Fav = "kopi", FavReq = "bungkus", Stories = new[] {
                 S(3, "Pak Hadi merapikan dasi: \"Kopi tubruk satu. Jangan pakai gula, hidup sudah cukup manis.\""),
                 S(10, "\"Kantor lagi efisiensi. Saya jadi sering mampir sini, lebih tenang daripada rapat.\""),
                 S(25, "\"Kalau saya dirumahkan, boleh nggak nyuci piring di sini? Bercanda... tapi serius juga sedikit.\"") } },
-            new Character { Id = "tini", Name = "Bu Tini", Role = "Ketua arisan RT", Stage = 2, Fav = "esteh", FavReq = "bungkus", Stories = new[] {
+            new Character { Id = "tini", Name = "Bu Tini", Role = "Ketua arisan RT", Stage = 2, Fav = "esteh", FavReq = "manis", Stories = new[] {
                 S(3, "Bu Tini datang bersama rombongan: \"Es teh sepuluh! Arisan kali ini tuan rumahnya kamu, Nak.\""),
                 S(10, "\"Resep sambal Ibu itu rahasia keluarga lho. Tapi buat kamu, boleh Ibu bocorkan satu bahan.\""),
                 S(25, "\"Semua ibu-ibu sudah bilang: warungmu paling enak di RT ini. Kami bangga.\"") } },
@@ -295,7 +308,6 @@ namespace DariNol.Core
         public const double RequestChance = 0.5;      // peluang pelanggan punya permintaan khusus
         public const double RequestBonus = 0.2;       // tip tambahan 20% harga jika permintaan dituruti
         public const double FavReqChance = 0.7;       // pelanggan langganan cenderung minta hal yang sama
-        public const int RequestOptions = 3;          // jumlah tombol pilihan di kartu pelanggan
 
         static readonly string[] Drinks = { "esteh", "kopi", "cendol", "esbuah" };
         static readonly string[] Sweets = { "pisgor", "kolak", "nastar", "lapis" };
@@ -303,19 +315,76 @@ namespace DariNol.Core
 
         public static readonly RequestDef[] Requests =
         {
-            new RequestDef { Id = "pedas", Label = "Pedas",
-                Fits = m => Array.IndexOf(Drinks, m) < 0 && Array.IndexOf(Sweets, m) < 0,
+            new RequestDef { Id = "pedas", Label = "Pedas", Extra = "sambal", Fits = Savory,
                 Asks = new[] { "Sambelnya yang banyak ya!", "Cabe rawitnya tambahin, dong!", "Yang pedes, ya!" } },
-            new RequestDef { Id = "garing", Label = "Garing",
+            new RequestDef { Id = "garing", Label = "Garing", Extra = null,
                 Fits = m => Array.IndexOf(Gorengan, m) >= 0,
                 Asks = new[] { "Gorengnya yang kering, ya!", "Yang garing, kriuk-kriuk!", "Jangan lembek, yang krispi!" } },
-            new RequestDef { Id = "tawar", Label = "Tawar",
-                Fits = m => m == "esteh" || m == "kopi",
-                Asks = new[] { "Nggak usah pakai gula, ya.", "Lagi diet, gulanya jangan.", "Yang pahit aja, tanpa gula." } },
-            new RequestDef { Id = "bungkus", Label = "Bungkus",
+            new RequestDef { Id = "manis", Label = "Manis", Extra = "gula", Fits = SweetOk,
+                Asks = new[] { "Gulanya banyakin, ya!", "Yang manis, dong!", "Tambah gula, biar semangat!" } },
+            new RequestDef { Id = "bungkus", Label = "Bungkus", Extra = "bungkus",
                 Fits = m => true,
                 Asks = new[] { "Dibungkus ya, buat di rumah.", "Bawa pulang aja, dibungkus.", "Dibungkus, ya. Buru-buru nih!" } },
         };
+
+        // ---------- memasak ----------
+
+        public const double FryTime = 2.4;        // detik dari mentah sampai matang sempurna (kematangan 1)
+        public const double DoneMin = 0.55;       // mulai kematangan ini masakan sudah pas
+        public const double BurnAt = 1.0;         // lewat dari ini gosong
+        public const double GaringMin = 0.9;      // permintaan garing: goreng lebih lama
+        public const double GaringBurn = 1.3;
+        public const double DoneCap = 1.6;
+        public const double PerfectBonus = 0.1;   // tip tambahan 10% harga jika diangkat pas
+
+        static readonly string[] NoHeat = { "esteh", "kopi", "cendol", "esbuah", "nastar", "lapis" };
+
+        /// <summary>Menu yang perlu dimasak di wajan (minuman dan kue siap saji tidak).</summary>
+        public static bool NeedsHeat(string menuId) { return Array.IndexOf(NoHeat, menuId) < 0; }
+
+        public static bool IsGorengan(string menuId) { return Array.IndexOf(Gorengan, menuId) >= 0; }
+
+        /// <summary>Batas kematangan pas; garing butuh digoreng lebih lama.</summary>
+        public static void CookZone(bool garing, out double min, out double burn)
+        {
+            min = garing ? GaringMin : DoneMin;
+            burn = garing ? GaringBurn : BurnAt;
+        }
+
+        public static Cook CookOf(double doneness, bool garing = false)
+        {
+            double min, burn;
+            CookZone(garing, out min, out burn);
+            if (doneness < min) return Cook.Mentah;
+            if (doneness > burn) return Cook.Gosong;
+            return Cook.Pas;
+        }
+
+        public static string[] CookComments(Cook c)
+        {
+            if (c == Cook.Mentah) return new[] { "Kok masih mentah, ya?", "Hmm, kurang mateng nih.", "Belum mateng, Bang..." };
+            if (c == Cook.Gosong) return new[] { "Waduh, gosong!", "Kok pahit... gosong ya?", "Item banget, Bang!" };
+            return new[] { "Mateng pas, mantap!" };
+        }
+
+        static bool Savory(string m) { return Array.IndexOf(Drinks, m) < 0 && Array.IndexOf(Sweets, m) < 0; }
+        static bool SweetOk(string m) { return Array.IndexOf(Drinks, m) >= 0 || m == "kolak"; }
+
+        public static readonly ExtraDef[] Extras =
+        {
+            new ExtraDef { Id = "sambal", Label = "Sambal", Done = "+ Sambal", Fits = Savory },
+            new ExtraDef { Id = "gula", Label = "Gula", Done = "+ Gula", Fits = SweetOk },
+            new ExtraDef { Id = "bungkus", Label = "Bungkus", Done = "Dibungkus", Fits = m => true },
+        };
+
+        public static ExtraDef FindExtra(string id)
+        {
+            foreach (var x in Extras) if (x.Id == id) return x;
+            return null;
+        }
+
+        public static readonly string[] WrongExtraComments =
+            { "Lho, aku nggak minta {extra}...", "Eh, kok dikasih {extra}?", "Aku kan nggak bilang {extra}." };
 
         public static RequestDef FindRequest(string id)
         {

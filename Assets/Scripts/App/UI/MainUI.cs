@@ -250,7 +250,15 @@ namespace DariNol.App.UI
                     ctx.Audio.Leave();
                     warung.OnEvent(e);
                     break;
-                case GameEventType.Choose:
+                case GameEventType.Fry:
+                    ctx.Audio.Tap(4);
+                    warung.OnEvent(e);
+                    break;
+                case GameEventType.Finish:
+                    if (e.Cook == Cook.Mentah || e.Cook == Cook.Gosong) ctx.Audio.Error(); else ctx.Audio.Tap(5);
+                    warung.OnEvent(e);
+                    break;
+                case GameEventType.Extra:
                     if (e.Ok) ctx.Audio.Reward(); else ctx.Audio.Error();
                     warung.OnEvent(e);
                     break;

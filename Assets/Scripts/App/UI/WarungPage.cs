@@ -16,7 +16,11 @@ namespace DariNol.App.UI
             public RectTransform Slot, Visual, Avatar, Body;
             public Image Fill, Face, Bubble;
             public Image[] Dots;
-            public RectTransform DotsRow, OptionsRow;
+            public RectTransform DotsRow, FryRow, FinishRow;
+            public Image FryFill;
+            public Text FryLabel;
+            public float FryView;
+            public readonly Dictionary<string, Button> ExtraButtons = new Dictionary<string, Button>();
             public CanvasGroup Group;
             public float Seed;
             public bool Leaving;
@@ -33,6 +37,14 @@ namespace DariNol.App.UI
         readonly Dictionary<int, CardView> cards = new Dictionary<int, CardView>();
         readonly List<RectTransform> placeholders = new List<RectTransform>();
         string sceneKey = "";
+
+        // dapur di gambar warung: abang penjual memasak pesanan yang sedang dikerjakan
+        RectTransform abangRt, wokRt, wokFoodRt, flameRt, stepRt;
+        Image wokFood, flame;
+        Text stepText;
+        int focusId = -1;
+        string wokMenu;
+        float stepUntil, sizzleT;
 
         public RectTransform Root { get { return root; } }
 
@@ -91,6 +103,7 @@ namespace DariNol.App.UI
             U.Stretch(glow.rectTransform);
             var frame = U.Stroke(banner, "Frame", U.T.Line, 36, 6f);
             U.Stretch(frame.rectTransform);
+            BuildKitchen();
             worker = U.Box(banner, "Worker", null, Color.white);
             workerRt = worker.rectTransform;
             worker.preserveAspect = true;
@@ -99,11 +112,178 @@ namespace DariNol.App.UI
             worker.gameObject.SetActive(false);
         }
 
+        void BuildKitchen()
+        {
+            var k = U.Node(banner, "Kitchen");
+            U.Stretch(k);
+            var abang = U.Box(k, "Abang", ctx.Art.Person("abang", 0), Color.white);
+            abang.preserveAspect = true;
+            abangRt = abang.rectTransform;
+            Place(abangRt, 0.06f, 0.12f, 0.30f, 0.66f);
+            abangRt.pivot = new Vector2(0.5f, 0f);
+            var stove = U.Box(k, "Stove", UiSprites.Stove(), Color.white);
+            stove.preserveAspect = true;
+            Place(stove.rectTransform, 0.09f, 0.04f, 0.31f, 0.16f);
+            flame = U.Box(k, "Flame", UiSprites.Flame(), Color.white);
+            flame.preserveAspect = true;
+            flameRt = flame.rectTransform;
+            Place(flameRt, 0.15f, 0.12f, 0.25f, 0.23f);
+            flameRt.pivot = new Vector2(0.5f, 0f);
+            var wok = U.Box(k, "Wok", UiSprites.Wok(), Color.white);
+            wok.preserveAspect = true;
+            wokRt = wok.rectTransform;
+            Place(wokRt, 0.08f, 0.19f, 0.32f, 0.37f);
+            wokFood = U.Box(k, "WokFood", null, Color.white);
+            wokFood.preserveAspect = true;
+            wokFoodRt = wokFood.rectTransform;
+            Place(wokFoodRt, 0.155f, 0.27f, 0.245f, 0.41f);
+            wokFood.gameObject.SetActive(false);
+
+            var step = U.Box(k, "Step", UiSprites.Bubble(), Color.white, true);
+            stepRt = step.rectTransform;
+            Place(stepRt, 0.02f, 0.66f, 0.46f, 0.92f);
+            stepText = U.Label(stepRt, "", 26, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            U.Stretch(stepText.rectTransform, 14, 14, 4, 14);
+            stepText.resizeTextForBestFit = true;
+            stepText.resizeTextMinSize = 14;
+            stepText.resizeTextMaxSize = 26;
+            stepRt.gameObject.SetActive(false);
+            flame.gameObject.SetActive(false);
+        }
+
+        void Say(string text, float seconds = 1.6f)
+        {
+            stepText.text = text;
+            stepRt.gameObject.SetActive(true);
+            stepUntil = Time.unscaledTime + seconds;
+            Anim.Punch(stepRt, 0.08f, 0.18f);
+        }
+
+        void ShowInWok(Customer c)
+        {
+            focusId = c.Id;
+            if (wokMenu != c.MenuId)
+            {
+                wokMenu = c.MenuId;
+                wokFood.sprite = ctx.Art.Food(c.MenuId);
+            }
+            wokFood.gameObject.SetActive(true);
+        }
+
+        void KitchenPrep(Customer c)
+        {
+            var menu = Cfg.FindMenu(c.MenuId);
+            ShowInWok(c);
+            string text;
+            if (Cfg.IsGorengan(c.MenuId)) text = "Celup adonan " + menu.Name.ToLowerInvariant() + "...";
+            else if (!Cfg.NeedsHeat(c.MenuId)) text = (Cfg.FindExtra("gula").Fits(c.MenuId) ? "Seduh " : "Siapkan ") + menu.Name.ToLowerInvariant() + "...";
+            else text = "Siapkan bahan " + menu.Name.ToLowerInvariant() + "...";
+            Say(text);
+            Anim.Hop(abangRt, 18f, 0.22f);
+        }
+
+        void KitchenFry(Customer c)
+        {
+            var menu = Cfg.FindMenu(c.MenuId);
+            ShowInWok(c);
+            string verb = Cfg.IsGorengan(c.MenuId) ? "Goreng " : "Masak ";
+            Say(verb + menu.Name.ToLowerInvariant() + (c.Garing ? ", yang lama biar garing!" : "... angkat saat hijau!"), 2.4f);
+            Anim.Punch(wokRt, 0.12f, 0.2f);
+            ctx.Fx.Burst(ctx.Fx.LocalOf(wokRt), UiSprites.Circle(), 8, 220f, 14f, 0.5f, new Color(1f, 0.9f, 0.6f));
+        }
+
+        void KitchenFinish(Customer c, Cook cook)
+        {
+            ShowInWok(c);
+            string text;
+            if (cook == Cook.Pas) text = c.Garing ? "Angkat! Garing pas!" : "Angkat! Matang pas!";
+            else if (cook == Cook.Mentah) text = c.Garing ? "Yah, kurang garing..." : "Waduh, masih mentah...";
+            else if (cook == Cook.Gosong) text = "Aduh, gosong!";
+            else text = "Siap!";
+            Say(text + " Tambah apa?", 2.2f);
+            Anim.Hop(abangRt, 26f, 0.28f);
+            Anim.Hop(wokFoodRt, 40f, 0.35f);
+        }
+
+        void KitchenExtra(int customerId, ExtraDef ex, bool ok)
+        {
+            if (ex == null) return;
+            focusId = customerId;
+            Say(ex.Id == "sambal" ? "Tambah sambal!" : ex.Id == "gula" ? "Tambah gula!" : "Dibungkus rapi!", 1.4f);
+            Anim.Hop(abangRt, 16f, 0.2f);
+            Vector2 at = ctx.Fx.LocalOf(wokFoodRt);
+            Color tint = ex.Id == "sambal" ? new Color(0.85f, 0.15f, 0.1f) : ex.Id == "gula" ? Color.white : new Color(0.75f, 0.55f, 0.3f);
+            ctx.Fx.Burst(at, UiSprites.Circle(), 10, 180f, 16f, 0.6f, tint);
+        }
+
+        void KitchenServed(int customerId)
+        {
+            if (customerId != focusId) return;
+            Say("Silakan, selamat menikmati!", 1.2f);
+            Anim.Hop(abangRt, 20f, 0.25f);
+            wokFood.gameObject.SetActive(false);
+            focusId = -1;
+        }
+
+        /// <summary>Animasi dapur tiap frame: api, warna gorengan sesuai kematangan, dan desis minyak.</summary>
+        void KitchenFrame(float time)
+        {
+            var g = ctx.Game;
+            Customer c = focusId >= 0 ? g.Queue.Find(x => x.Id == focusId) : null;
+            if (c == null)
+            {
+                // fokus ke pesanan lain yang masih di wajan, kalau ada
+                foreach (var x in g.Queue) if (x.Frying && (c == null || x.Doneness > c.Doneness)) c = x;
+                if (c != null) ShowInWok(c);
+                else if (focusId >= 0) { focusId = -1; wokFood.gameObject.SetActive(false); }
+            }
+
+            bool frying = c != null && c.Frying;
+            flame.gameObject.SetActive(frying);
+            if (frying)
+            {
+                float f = 1f + 0.12f * Mathf.Sin(time * 22f) + 0.06f * Mathf.Sin(time * 37f);
+                flameRt.localScale = new Vector3(1f, f, 1f);
+                wokRt.anchoredPosition = new Vector2(Mathf.Sin(time * 18f) * 2f, 0f);
+                abangRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(time * 6f) * 3f);
+                wokFoodRt.anchoredPosition = new Vector2(0f, Mathf.Abs(Mathf.Sin(time * 9f)) * 6f);
+                sizzleT -= Time.unscaledDeltaTime;
+                if (sizzleT <= 0f)
+                {
+                    sizzleT = 0.18f;
+                    ctx.Fx.Burst(ctx.Fx.LocalOf(wokRt) + new Vector2(0f, 20f), UiSprites.Circle(), 2, 90f, 10f, 0.45f, new Color(1f, 1f, 0.9f, 0.9f));
+                }
+            }
+            else
+            {
+                wokRt.anchoredPosition = Vector2.zero;
+                abangRt.localRotation = Quaternion.identity;
+                wokFoodRt.anchoredPosition = Vector2.zero;
+            }
+            if (c != null && wokFood.gameObject.activeSelf) wokFood.color = FoodTint(c);
+            if (stepRt.gameObject.activeSelf && time > stepUntil && !frying) stepRt.gameObject.SetActive(false);
+        }
+
+        /// <summary>Warna gorengan: pucat saat mentah, normal saat pas, menghitam saat gosong.</summary>
+        static Color FoodTint(Customer c)
+        {
+            if (!Cfg.NeedsHeat(c.MenuId)) return Color.white;
+            if (!c.Frying && !c.Finishing) return new Color(1f, 0.95f, 0.75f, 0.85f); // adonan
+            double min, burn;
+            Cfg.CookZone(c.Garing, out min, out burn);
+            float d = (float)c.Doneness;
+            var pale = new Color(1f, 0.95f, 0.75f);
+            var dark = new Color(0.3f, 0.18f, 0.1f);
+            if (d < min) return Color.Lerp(pale, Color.white, d / (float)min);
+            if (d <= burn) return Color.white;
+            return Color.Lerp(Color.white, dark, (d - (float)burn) / 0.3f);
+        }
+
         void BuildHint()
         {
             hint = U.Node(root, "Hint");
             U.LE(hint, prefH: 56);
-            var t = U.Label(hint, "Pilih permintaan pelanggan, lalu ketuk untuk memasak!", 30, U.T.InkSoft, TextAnchor.MiddleCenter);
+            var t = U.Label(hint, "Masak, angkat saat hijau, turuti permintaan, lalu sajikan!", 30, U.T.InkSoft, TextAnchor.MiddleCenter);
             U.Stretch(t.rectTransform);
         }
 
@@ -289,29 +469,42 @@ namespace DariNol.App.UI
                 dots[i] = d;
             }
 
-            // tombol pilihan permintaan khusus; titik masak muncul setelah memilih
-            RectTransform optionsRow = null;
-            if (c.Request != null && c.Choice == null && c.Options != null)
+            // bar kematangan saat di wajan: angkat ketika jarum di daerah hijau
+            double zMin, zBurn;
+            Cfg.CookZone(c.Garing, out zMin, out zBurn);
+            float view = (float)zBurn + 0.25f;
+            var fryRow = U.Node(visual, "Fry");
+            Place(fryRow, 0.43f, 0.24f, 0.98f, 0.42f);
+            var fryBg = U.Card(fryRow, "Bg", U.T.Line, 12);
+            U.Stretch(fryBg.rectTransform);
+            var zone = U.Card(fryRow, "Zone", new Color(0.25f, 0.75f, 0.4f, 0.45f), 12);
+            Place(zone.rectTransform, (float)zMin / view, 0f, (float)zBurn / view, 1f);
+            var fryFill = U.Card(fryRow, "Fill", U.T.Mid, 12);
+            Place(fryFill.rectTransform, 0f, 0f, 0.02f, 1f);
+            var fryLabel = U.Label(fryRow, c.Garing ? "Garing: goreng lebih lama!" : "Angkat saat hijau!", 20, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            U.Stretch(fryLabel.rectTransform, 6, 6, 0, 0);
+            fryLabel.resizeTextForBestFit = true;
+            fryLabel.resizeTextMinSize = 12;
+            fryLabel.resizeTextMaxSize = 20;
+            fryRow.gameObject.SetActive(false);
+
+            // langkah akhir: tambahan yang cocok untuk menu ini, lalu sajikan
+            var finishRow = U.Node(visual, "Finish");
+            Place(finishRow, 0.41f, 0.20f, 0.98f, 0.44f);
+            var hb = U.HBox(finishRow, 6, 0, TextAnchor.MiddleCenter);
+            hb.childForceExpandHeight = true;
+            var extraButtons = new Dictionary<string, Button>();
+            foreach (var ex in Cfg.Extras)
             {
-                dotsRow.gameObject.SetActive(false);
-                optionsRow = U.Node(visual, "Options");
-                Place(optionsRow, 0.41f, 0.20f, 0.98f, 0.44f);
-                var hb = U.HBox(optionsRow, 8, 0, TextAnchor.MiddleCenter);
-                hb.childForceExpandHeight = true;
-                foreach (var opt in c.Options)
-                {
-                    var req = Cfg.FindRequest(opt);
-                    if (req == null) continue;
-                    string pick = opt;
-                    var b = U.Btn(optionsRow, req.Label, U.T.Accent, U.T.AccentInk, 22, () => ctx.Game.Choose(id, pick), "Opt" + opt);
-                    U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
-                    var bt = b.GetComponentInChildren<Text>();
-                    bt.rectTransform.offsetMin = new Vector2(4, 2); bt.rectTransform.offsetMax = new Vector2(-4, -2);
-                    bt.resizeTextForBestFit = true;
-                    bt.resizeTextMinSize = 14;
-                    bt.resizeTextMaxSize = 22;
-                }
+                if (!ex.Fits(c.MenuId)) continue;
+                string exId = ex.Id;
+                var b = U.Btn(finishRow, ex.Label, U.T.Accent, U.T.AccentInk, 22, () => ctx.Game.AddExtra(id, exId), "Extra" + exId);
+                FitButton(b);
+                extraButtons[exId] = b;
             }
+            var serveBtn = U.Btn(finishRow, "Sajikan", U.T.Good, Color.white, 22, () => { if (ctx.Game.Queue.Exists(x => x.Id == id)) ctx.Game.Tap(id); }, "Serve");
+            FitButton(serveBtn);
+            finishRow.gameObject.SetActive(false);
 
             // kesabaran
             var barBg = U.Card(visual, "Patience", U.T.Line, 14);
@@ -322,8 +515,10 @@ namespace DariNol.App.UI
             var cv = new CardView
             {
                 CustomerId = c.Id, Slot = slot, Visual = visual, Avatar = art, Fill = fill, Dots = dots, Group = group,
-                Body = body, Seed = c.Id * 1.7f, Face = face, Bubble = bubble, DotsRow = dotsRow, OptionsRow = optionsRow,
+                Body = body, Seed = c.Id * 1.7f, Face = face, Bubble = bubble, DotsRow = dotsRow,
+                FryRow = fryRow, FryFill = fryFill, FryLabel = fryLabel, FryView = view, FinishRow = finishRow,
             };
+            foreach (var kv in extraButtons) cv.ExtraButtons[kv.Key] = kv.Value;
             cards[c.Id] = cv;
             UpdateDots(cv, c);
 
@@ -348,12 +543,23 @@ namespace DariNol.App.UI
             return new Color(1f, 0.95f, 0.85f);
         }
 
-        /// <summary>Wajah pelanggan dari kesabaran dan pilihan pemain: 0 senang, 1 biasa, 2 gelisah, 3 kecewa.</summary>
+        static void FitButton(Button b)
+        {
+            U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
+            var t = b.GetComponentInChildren<Text>();
+            t.rectTransform.offsetMin = new Vector2(4, 2); t.rectTransform.offsetMax = new Vector2(-4, -2);
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 12;
+            t.resizeTextMaxSize = 22;
+        }
+
+        /// <summary>Wajah pelanggan dari kesabaran dan hasil masakan: 0 senang, 1 biasa, 2 gelisah, 3 kecewa.</summary>
         static int MoodOf(Customer c, float ratio)
         {
-            if (c.Request != null && c.Choice != null && c.Choice != c.Request) return 3;
+            if (c.Cooked == Cook.Mentah || c.Cooked == Cook.Gosong || Game.WrongExtra(c) != null) return 3;
             if (ratio < 0.3f) return 2;
-            if (c.Request != null && c.Choice == c.Request) return 0;
+            if (c.Request != null && Game.RequestMet(c)) return 0;
+            if (c.Frying) return ratio > 0.45f ? 0 : 1; // senang melihat pesanannya dimasak
             return ratio > 0.6f ? 0 : 1;
         }
 
@@ -435,28 +641,55 @@ namespace DariNol.App.UI
                         Anim.Punch(cv.Visual, 0.06f, 0.14f);
                         Anim.Hop(cv.Avatar, 14f, 0.2f);
                     }
+                    if (c != null) KitchenPrep(c);
                     break;
                 }
-                case GameEventType.Choose:
+                case GameEventType.Fry:
                 {
                     CardView cv;
                     if (cards.TryGetValue(e.CustomerId, out cv))
                     {
-                        if (cv.OptionsRow != null) cv.OptionsRow.gameObject.SetActive(false);
-                        cv.DotsRow.gameObject.SetActive(true);
-                        cv.Bubble.color = BubbleColor(e.Ok ? 1 : 2);
-                        Vector2 at = ctx.Fx.LocalOf(cv.Visual);
-                        if (e.Ok)
-                        {
-                            Anim.Hop(cv.Avatar, 24f, 0.25f);
-                            ctx.Fx.FloatText(at + new Vector2(60, 20), "Pas!", new Color(0.25f, 0.75f, 0.4f), 40);
-                        }
-                        else
-                        {
-                            Anim.Punch(cv.Visual, 0.05f, 0.2f);
-                            ctx.Fx.FloatText(at + new Vector2(60, 20), "Bukan itu...", U.T.Low, 36);
-                        }
+                        cv.DotsRow.gameObject.SetActive(false);
+                        cv.FryRow.gameObject.SetActive(true);
                     }
+                    var c = g.Queue.Find(x => x.Id == e.CustomerId);
+                    if (c != null) KitchenFry(c);
+                    break;
+                }
+                case GameEventType.Finish:
+                {
+                    CardView cv;
+                    var c = g.Queue.Find(x => x.Id == e.CustomerId);
+                    if (cards.TryGetValue(e.CustomerId, out cv))
+                    {
+                        cv.DotsRow.gameObject.SetActive(false);
+                        cv.FryRow.gameObject.SetActive(false);
+                        cv.FinishRow.gameObject.SetActive(true);
+                        Anim.PopIn(cv.FinishRow, 0.25f, 0.8f);
+                        if (e.Cook == Cook.Mentah || e.Cook == Cook.Gosong) cv.Bubble.color = BubbleColor(2);
+                    }
+                    if (c != null) KitchenFinish(c, e.Cook);
+                    break;
+                }
+                case GameEventType.Extra:
+                {
+                    CardView cv;
+                    var ex = Cfg.FindExtra(e.ExtraId);
+                    if (cards.TryGetValue(e.CustomerId, out cv))
+                    {
+                        Button b;
+                        if (cv.ExtraButtons.TryGetValue(e.ExtraId, out b))
+                        {
+                            b.interactable = false;
+                            ((Image)b.targetGraphic).color = e.Ok ? new Color(0.25f, 0.75f, 0.4f) : U.T.Low;
+                            var bt = b.GetComponentInChildren<Text>();
+                            bt.text = ex != null ? ex.Done : e.ExtraId;
+                            bt.color = Color.white;
+                        }
+                        cv.Bubble.color = BubbleColor(e.Ok ? 1 : 2);
+                        if (e.Ok) Anim.Hop(cv.Avatar, 24f, 0.25f); else Anim.Punch(cv.Visual, 0.05f, 0.2f);
+                    }
+                    KitchenExtra(e.CustomerId, ex, e.Ok);
                     break;
                 }
                 case GameEventType.Serve:
@@ -465,6 +698,7 @@ namespace DariNol.App.UI
                     if (cards.TryGetValue(e.CustomerId, out cv))
                     {
                         Vector2 at = ctx.Fx.LocalOf(cv.Visual);
+                        if (!e.Auto) KitchenServed(e.CustomerId);
                         if (!e.Auto) ctx.Fx.Speech(ctx.Fx.LocalOf(cv.Avatar) + new Vector2(0, 40), e.Comment, UiSprites.Face(MoodOf(e.Reaction)));
                         ctx.Fx.Coins(at, e.Tip > 0 ? 11 : 6);
                         ctx.Fx.FloatText(at + new Vector2(0, 40), "+" + Fmt.Rp(e.Net), e.Tip > 0 ? new Color(1f, 0.78f, 0.2f) : new Color(0.25f, 0.75f, 0.4f));
@@ -503,6 +737,15 @@ namespace DariNol.App.UI
                 float breathe = 1f + 0.015f * Mathf.Sin(time * 2.6f + cv.Seed);
                 cv.Body.anchoredPosition = new Vector2(shake, 0f);
                 cv.Body.localScale = new Vector3(1f, breathe, 1f);
+                if (c.Frying)
+                {
+                    float d = Mathf.Clamp((float)c.Doneness / cv.FryView, 0.02f, 1f);
+                    cv.FryFill.rectTransform.anchorMax = new Vector2(d, 1f);
+                    var cook = Cfg.CookOf(c.Doneness, c.Garing);
+                    cv.FryFill.color = cook == Cook.Pas ? U.T.Good : cook == Cook.Gosong ? new Color(0.35f, 0.2f, 0.12f) : U.T.Mid;
+                    if (cook == Cook.Gosong) cv.FryLabel.text = "Gosong! Angkat!";
+                    else if (cook == Cook.Pas) cv.FryLabel.text = "ANGKAT SEKARANG!";
+                }
                 int mood = MoodOf(c, r);
                 if (mood != cv.Mood)
                 {
@@ -511,6 +754,7 @@ namespace DariNol.App.UI
                     Anim.Punch(cv.Face.rectTransform, 0.15f, 0.2f);
                 }
             }
+            KitchenFrame(time);
             if (worker.gameObject.activeSelf) workerRt.anchoredPosition = new Vector2(-70f, 34f + Mathf.Abs(Mathf.Sin(time * 3f)) * 6f);
             if (glow.color.a > 0f)
             {

@@ -14,11 +14,16 @@ namespace DariNol.Core
         public int Progress;
         public string Request;      // permintaan khusus (id Cfg.Requests), null jika tidak ada
         public string RequestText;  // kalimat permintaan yang diucapkan pelanggan
-        public string[] Options;    // tombol pilihan yang ditampilkan, berisi jawaban benar
-        public string Choice;       // pilihan pemain, null jika belum memilih
+        public bool Frying;         // bahan sudah disiapkan dan sedang dimasak di wajan
+        public double Doneness;     // kematangan: 0 mentah, 1 matang biasa; lihat Cfg.CookOf
+        public bool Finishing;      // langkah akhir: tambah sambal/gula/bungkus lalu sajikan
+        public Cook Cooked;         // hasil angkat dari wajan (None untuk menu tanpa wajan)
+        public List<string> Added = new List<string>(); // tambahan yang sudah diberikan (id Cfg.Extras)
+
+        public bool Garing { get { return Request == "garing"; } }
     }
 
-    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Choose }
+    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Fry, Finish, Extra }
 
     public struct GameEvent
     {
@@ -35,7 +40,9 @@ namespace DariNol.Core
         public int Stars;
         public Reaction Reaction;   // Serve/Leave: reaksi pelanggan
         public string Comment;      // Serve/Leave: komentar pelanggan
-        public bool Ok;             // Choose: pilihan pemain sesuai permintaan
+        public bool Ok;             // Extra: tambahan ini memang diminta pelanggan
+        public string ExtraId;      // Extra: tambahan yang diberikan
+        public Cook Cook;           // Serve: hasil masakan
     }
 
     public struct Result
@@ -289,6 +296,7 @@ namespace DariNol.Core
             // kesabaran habis = pelanggan pergi, tanpa denda
             foreach (var c in new List<Customer>(Queue))
             {
+                if (c.Frying) c.Doneness = Math.Min(Cfg.DoneCap, c.Doneness + dt / Cfg.FryTime);
                 c.Patience -= dt;
                 if (c.Patience <= 0)
                 {
@@ -391,23 +399,6 @@ namespace DariNol.Core
             State.Affinity.TryGetValue(c.CharId ?? "", out aff);
             // langganan yang sudah akrab cukup bilang "seperti biasa"
             c.RequestText = usual && aff >= 3 ? "Seperti biasa ya. " + ask : ask;
-
-            // pilihan: jawaban benar + pengecoh acak, lalu diacak urutannya
-            var others = new List<string>();
-            foreach (var r in Cfg.Requests) if (r.Id != req.Id) others.Add(r.Id);
-            var opts = new List<string> { req.Id };
-            while (opts.Count < Cfg.RequestOptions && others.Count > 0)
-            {
-                string o = Pick(others);
-                others.Remove(o);
-                opts.Add(o);
-            }
-            for (int i = opts.Count - 1; i > 0; i--)
-            {
-                int j = Math.Min(i, (int)Math.Floor(rng() * (i + 1)));
-                string t = opts[i]; opts[i] = opts[j]; opts[j] = t;
-            }
-            c.Options = opts.ToArray();
         }
 
         string Comment(Reaction r, string requestId)
@@ -419,27 +410,73 @@ namespace DariNol.Core
 
         // ---------- aksi pemain ----------
 
-        /// <summary>Pemain memilih jawaban untuk permintaan khusus pelanggan. Hanya bisa sekali.</summary>
-        public Result Choose(int customerId, string requestId)
-        {
-            var c = Queue.Find(x => x.Id == customerId);
-            if (c == null) return Result.No("Pelanggan sudah pergi");
-            if (c.Request == null) return Result.No("Tidak ada permintaan");
-            if (c.Choice != null) return Result.No("Sudah dipilih");
-            c.Choice = requestId;
-            bool ok = requestId == c.Request;
-            Emit(new GameEvent { Type = GameEventType.Choose, CustomerId = customerId, Ok = ok });
-            return Result.Yes;
-        }
-
+        /// <summary>
+        /// Satu ketukan pada pelanggan menjalankan langkah masak berikutnya:
+        /// siapkan bahan (beberapa ketukan) → goreng di wajan → angkat → langkah akhir → sajikan.
+        /// </summary>
         public void Tap(int customerId)
         {
             var c = Queue.Find(x => x.Id == customerId);
             if (c == null) return;
             State.Stats.Taps++;
+            if (c.Finishing) { Serve(c, false); return; }
+            if (c.Frying)
+            {
+                // angkat dari wajan; kematangan dinilai sekarang
+                c.Frying = false;
+                c.Cooked = Cfg.CookOf(c.Doneness, c.Garing);
+                StartFinishing(c);
+                return;
+            }
             c.Progress += 1;
             Emit(new GameEvent { Type = GameEventType.Tap, CustomerId = customerId });
-            if (c.Progress >= TapsNeeded(c.MenuId)) Serve(c, false);
+            if (c.Progress < TapsNeeded(c.MenuId)) return;
+            if (Cfg.NeedsHeat(c.MenuId))
+            {
+                c.Frying = true;
+                c.Doneness = 0;
+                Emit(new GameEvent { Type = GameEventType.Fry, CustomerId = customerId });
+            }
+            else StartFinishing(c);
+        }
+
+        void StartFinishing(Customer c)
+        {
+            c.Finishing = true;
+            Emit(new GameEvent { Type = GameEventType.Finish, CustomerId = c.Id, Cook = c.Cooked });
+        }
+
+        /// <summary>Langkah akhir: menambahkan sambal, gula, atau membungkus. Tiap tambahan hanya sekali.</summary>
+        public Result AddExtra(int customerId, string extraId)
+        {
+            var c = Queue.Find(x => x.Id == customerId);
+            if (c == null) return Result.No("Pelanggan sudah pergi");
+            if (!c.Finishing) return Result.No("Masak dulu pesanannya");
+            var ex = Cfg.FindExtra(extraId);
+            if (ex == null || !ex.Fits(c.MenuId)) return Result.No("Tidak cocok untuk menu ini");
+            if (c.Added.Contains(extraId)) return Result.No("Sudah ditambahkan");
+            c.Added.Add(extraId);
+            var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+            Emit(new GameEvent { Type = GameEventType.Extra, CustomerId = customerId, ExtraId = extraId, Ok = req != null && req.Extra == extraId });
+            return Result.Yes;
+        }
+
+        /// <summary>Apakah permintaan khusus pelanggan sudah dituruti (true juga jika tidak ada permintaan).</summary>
+        public static bool RequestMet(Customer c)
+        {
+            if (c.Request == null) return true;
+            var req = Cfg.FindRequest(c.Request);
+            if (req == null) return true;
+            if (req.Extra != null) return c.Added.Contains(req.Extra);
+            return c.Cooked == Cook.Pas; // garing: digoreng lebih lama sampai pas
+        }
+
+        /// <summary>Tambahan yang diberikan padahal tidak diminta, atau null.</summary>
+        public static string WrongExtra(Customer c)
+        {
+            var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+            foreach (var x in c.Added) if (req == null || req.Extra != x) return x;
+            return null;
         }
 
         void Serve(Customer c, bool auto)
@@ -450,14 +487,21 @@ namespace DariNol.Core
             // tip: 0 jika menunggu lama, sampai 50% harga jika dilayani cepat. Karyawan tidak dapat tip.
             double thr = CurrentSeason == Season.Lebaran ? Cfg.LebaranTipMult : 1; // THR Lebaran
             double tipFrac = auto ? 0 : Math.Min(1, Math.Max(0, (ratio - 0.4) / 0.6)) * 0.5 * thr;
-            // permintaan khusus: dituruti = bonus tip, salah atau lupa = tanpa tip
+            // permintaan khusus dituruti = bonus tip; matang pas = bonus tip.
+            // Permintaan terlewat, tambahan yang tidak diminta, mentah, atau gosong = tanpa tip.
             bool hasReq = !auto && c.Request != null;
-            bool reqOk = hasReq && c.Choice == c.Request;
-            if (hasReq) tipFrac = reqOk ? tipFrac + Cfg.RequestBonus : 0;
+            bool reqOk = hasReq && RequestMet(c);
+            string wrong = auto ? null : WrongExtra(c);
+            Cook cook = auto ? Cook.None : c.Cooked;
+            bool cookBad = cook == Cook.Mentah || cook == Cook.Gosong;
+            bool mistake = (hasReq && !reqOk) || wrong != null || cookBad;
+            if (reqOk) tipFrac += Cfg.RequestBonus;
+            if (cook == Cook.Pas) tipFrac += Cfg.PerfectBonus;
+            if (mistake) tipFrac = 0;
             Reaction reaction;
             if (auto) reaction = Reaction.Biasa;
-            else if (hasReq && !reqOk) reaction = Reaction.Kecewa;
-            else if (reqOk || ratio >= 0.6) reaction = Reaction.Senang;
+            else if (mistake) reaction = Reaction.Kecewa;
+            else if (reqOk || cook == Cook.Pas || ratio >= 0.6) reaction = Reaction.Senang;
             else if (ratio < 0.3) reaction = Reaction.Kesal;
             else reaction = Reaction.Biasa;
             long baseGross = Gross(c.MenuId);
@@ -475,9 +519,22 @@ namespace DariNol.Core
             if (ev != null && IsEventItemOfSeason(c.MenuId)) ev.Served++;
             if (c.CharId != null) AddAffinity(c.CharId, c.MenuId, reqOk);
             Emit(new GameEvent { Type = GameEventType.Serve, CustomerId = c.Id, Gross = gross, Net = net, Tip = tip, Auto = auto,
-                Reaction = reaction, Comment = auto ? null : Comment(reaction, c.Request) });
+                Reaction = reaction, Cook = cook,
+                Comment = auto ? null : ServeComment(c, reaction, hasReq && !reqOk, wrong, cookBad) });
             CheckStage();
             Emit(GameEventType.Changed);
+        }
+
+        string ServeComment(Customer c, Reaction reaction, bool reqMissed, string wrong, bool cookBad)
+        {
+            if (reqMissed) return Comment(Reaction.Kecewa, c.Request);
+            if (wrong != null)
+            {
+                var ex = Cfg.FindExtra(wrong);
+                return Pick(Cfg.WrongExtraComments).Replace("{extra}", ex != null ? ex.Label.ToLowerInvariant() : wrong);
+            }
+            if (cookBad) return Pick(Cfg.CookComments(c.Cooked));
+            return Comment(reaction, c.Request);
         }
 
         bool IsEventItemOfSeason(string menuId)
