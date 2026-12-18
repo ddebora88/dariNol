@@ -217,7 +217,7 @@ namespace DariNol.App.UI
             float cx = stage == 1 ? 270f : 100f;  // tengah gerobak
             float ct = stage == 1 ? 146f : 166f;  // tinggi permukaan meja gerobak
             PlaceScene(abangRt, cx - 49, ct - 106, cx + 49, ct + 24);
-            PlaceScene(counterRt, cx - 98, ct, cx + 98, ct + 74);
+            PlaceScene(counterRt, cx - 102, ct - 4, cx + 102, ct + 78); // gerobak 196x74 + tepi 4
             PlaceScene(flameRt, cx - 18, ct - 14, cx + 18, ct + 6);
             PlaceScene(wokRt, cx - 45, ct - 28, cx + 45, ct + 17);
             PlaceScene(wokFoodRt, cx - 19, ct - 40, cx + 19, ct - 4);

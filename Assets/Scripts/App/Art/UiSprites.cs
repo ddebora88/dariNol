@@ -342,25 +342,38 @@ namespace DariNol.App.Art
             });
         }
 
+        static Color InkC { get { return Characters.InkColor; } }
+
         /// <summary>Wajan penggorengan dilihat dari samping, 160x80.</summary>
         public static Sprite Wok()
         {
             return Cached("wok", () =>
             {
                 var c = new Canvas2D(160, 80);
-                c.Capsule(2, 30, 22, 34, 6, C("#7a4a2a"));          // gagang kayu
-                c.Ring(150, 30, 7, 3, C("#2b2b2b"));                 // pegangan kanan
+                c.Ink(3f, InkC);
+                c.Capsule(8, 30, 26, 34, 5.5f, C("#8a5432"));          // gagang kayu
+                c.NoInk(); c.Capsule(10, 28, 20, 30, 1.5f, C("#b97a4a"));
+                c.Ink(3f, InkC);
+                c.Ring(146, 30, 6, 3, C("#2b2b2b"));                 // pegangan kanan
                 // badan wajan: setengah elips bagian bawah
                 var bowl = new Vector2[25];
                 for (int i = 0; i <= 24; i++)
                 {
                     float a = Mathf.PI * i / 24f;
-                    bowl[i] = new Vector2(80 + 70 * Mathf.Cos(a), 32 + 40 * Mathf.Sin(a));
+                    bowl[i] = new Vector2(80 + 64 * Mathf.Cos(a), 32 + 38 * Mathf.Sin(a));
                 }
-                c.Poly(bowl, C("#2b2b2b"));
-                c.Ellipse(80, 32, 68, 12, C("#454545"));            // bibir wajan
-                c.Ellipse(80, 33, 58, 8, C("#e0a83a", 0.85f));      // minyak panas
-                c.Ellipse(62, 31, 14, 3, C("#fff2b8", 0.7f));       // kilau minyak
+                var body = Sd.Poly(bowl);
+                c.Draw(body, C("#3a3a3e"));
+                c.NoInk();
+                c.Crescent(body, -10, -4, C("#26262a"));
+                c.Capsule(34, 46, 48, 60, 3, new Color(1, 1, 1, 0.22f));  // kilau logam
+                c.Ink(3f, InkC);
+                c.Ellipse(80, 32, 64, 11, C("#55555a"));            // bibir wajan
+                c.NoInk();
+                c.Ellipse(80, 33, 56, 7.5f, C("#e8b040"));          // minyak panas
+                c.Ellipse(80, 35, 50, 5, C("#d89a2a"));
+                c.Ellipse(60, 31, 13, 2.5f, C("#fff2b8", 0.85f));  // kilau minyak
+                c.Circle(98, 33, 2, C("#fff2b8", 0.8f)); c.Circle(108, 35, 1.5f, C("#fff2b8", 0.8f)); c.Circle(88, 36, 1.5f, C("#fff2b8", 0.7f));
                 return c.ToSprite();
             });
         }
@@ -371,10 +384,17 @@ namespace DariNol.App.Art
             return Cached("stove", () =>
             {
                 var c = new Canvas2D(180, 60);
-                c.RoundRect(0, 10, 180, 50, 10, C("#6f7a8a"));
-                c.RoundRect(6, 16, 168, 8, 4, C("#8a96a8"));
-                c.Circle(30, 42, 7, C("#2b2b2b"));
-                c.Circle(150, 42, 7, C("#2b2b2b"));
+                c.Ink(3f, InkC);
+                var body = Sd.RoundRect(4, 12, 172, 45, 10);
+                c.Draw(body, C("#7a8698"));
+                c.NoInk();
+                c.Crescent(body, -10, -4, C("#5f6a7a"));
+                c.Inside(Sd.Rect(4, 12, 172, 9), body, C("#9aa6b8"));
+                c.Ink(2.5f, InkC);
+                c.Circle(30, 40, 7, C("#2b2b2b")); c.Circle(150, 40, 7, C("#2b2b2b"));
+                c.NoInk();
+                c.Capsule(30, 35, 30, 40, 1.5f, C("#d9473f")); c.Capsule(150, 35, 150, 40, 1.5f, C("#d9473f"));
+                c.RoundRect(60, 34, 60, 12, 4, C("#5f6a7a"));
                 return c.ToSprite();
             });
         }
@@ -386,9 +406,12 @@ namespace DariNol.App.Art
                 for (int i = 0; i < 3; i++)
                 {
                     float x = 24 + i * 24;
-                    c.Ellipse(x, 66, 12, 24, C("#ff7a2a"));
-                    c.Poly(new[] { new Vector2(x - 10, 56), new Vector2(x, 26), new Vector2(x + 10, 56) }, C("#ff7a2a"));
-                    c.Ellipse(x, 72, 6, 14, C("#ffd23f"));
+                    var f = Sd.Union(Sd.Ellipse(x, 68, 11, 20), Sd.Poly(new[] { new Vector2(x - 10, 60), new Vector2(x, 26), new Vector2(x + 10, 60) }));
+                    c.Ink(2.5f, C("#c2410c"));
+                    c.Draw(f, C("#ff7a2a"));
+                    c.NoInk();
+                    c.Ellipse(x, 72, 6, 13, C("#ffd23f"));
+                    c.Ellipse(x, 78, 3, 6, C("#fff6c8"));
                 }
             });
         }
@@ -408,11 +431,9 @@ namespace DariNol.App.Art
         {
             return Cached("counter", () =>
             {
-                var c = new Canvas2D(196, 74);
-                c.RoundRect(8, 10, 180, 64, 10, C("#c97a35"));
-                c.RoundRect(0, 0, 196, 16, 7, C("#e8a95e"));
-                c.RoundRect(70, 30, 56, 26, 6, C("#b56a2a"));
-                c.Capsule(84, 43, 112, 43, 3, C("#e8a95e"));
+                // badan gerobak 196x74 ditambah tepi 4 piksel di tiap sisi untuk garis tepi
+                var c = new Canvas2D(204, 82);
+                Scenery.CartBody(c, -168, -142);
                 return c.ToSprite();
             });
         }

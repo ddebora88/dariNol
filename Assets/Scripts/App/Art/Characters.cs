@@ -76,158 +76,353 @@ namespace DariNol.App.Art
             return false;
         }
 
+        /// <summary>Warna garis tepi kartun (cokelat tua, lebih hangat daripada hitam).</summary>
+        public static readonly Color InkColor = new Color(0.20f, 0.12f, 0.09f, 1f);
+        const float Ink = 3.5f;
+
         public static Sprite Draw(CharStyle s)
         {
             var c = new Canvas2D(W, H);
             Color skin = Hex.C(s.Skin), hair = Hex.C(s.Hair), shirt = Hex.C(s.Shirt), accent = Hex.C(s.Accent);
-            Color skinShade = Color.Lerp(skin, Color.black, 0.12f);
-            Color dark = Hex.C("#2a1d16");
+            Color skinShade = Hex.Dark(skin, 0.2f), skinLight = Hex.Light(skin, 0.3f);
+            Color hairShade = Hex.Dark(hair, 0.3f), hairShine = Hex.Light(hair, hair.r + hair.g + hair.b < 0.6f ? 0.28f : 0.45f);
+            Color shirtShade = Hex.Dark(shirt, 0.22f), shirtLight = Hex.Light(shirt, 0.3f);
+            Color dark = InkColor;
             bool hijab = Has(s, Acc.Hijab);
+            bool girly = s.HairStyle == 1 || hijab || Has(s, Acc.Bun);
 
-            // bayangan
-            c.Ellipse(96, 246, 58, 8, new Color(0, 0, 0, 0.16f));
+            // bayangan di lantai
+            c.Ellipse(96, 247, 62, 8, new Color(0, 0, 0, 0.18f));
+
+            c.Ink(Ink, dark);
 
             // koper (di belakang)
             if (Has(s, Acc.Suitcase))
             {
-                c.RoundRect(128, 190, 52, 46, 8, Hex.C("#a65a1f"));
-                c.RoundRect(136, 198, 36, 30, 5, Hex.C("#c97a35"));
-                c.RoundRect(144, 182, 20, 12, 5, Hex.C("#5a3a22"));
+                c.RoundRect(144, 180, 22, 14, 6, Hex.C("#5a3a22"));
+                var bag = Sd.RoundRect(126, 190, 56, 48, 9);
+                c.Draw(bag, Hex.C("#c97a35"));
+                c.NoInk();
+                c.Crescent(bag, -8, -6, Hex.C("#a65a1f"));
+                c.Rect(130, 210, 48, 5, Hex.C("#7a4420"));
+                c.Circle(134, 202, 3, Hex.C("#e8c070")); c.Circle(174, 202, 3, Hex.C("#e8c070"));
+                c.Ink(Ink, dark);
             }
 
             // rambut panjang di belakang bahu
-            if (s.HairStyle == 1 && !hijab) c.RoundRect(38, 60, 116, 150, 46, hair);
+            if (s.HairStyle == 1 && !hijab)
+            {
+                var back = Sd.RoundRect(36, 58, 120, 156, 48);
+                c.Draw(back, hair);
+                c.NoInk(); c.Crescent(back, 10, -6, hairShade); c.Ink(Ink, dark);
+            }
 
-            // jilbab di belakang kepala
-            if (hijab) c.Ellipse(96, 112, 66, 78, accent);
+            // jilbab di belakang kepala, menjuntai ke bahu
+            if (hijab)
+            {
+                var veil = Sd.Union(Sd.Ellipse(96, 110, 66, 76), Sd.RoundRect(38, 120, 116, 64, 30));
+                c.Draw(veil, accent);
+                c.NoInk(); c.Crescent(veil, -12, -4, Hex.Dark(accent, 0.22f)); c.Ink(Ink, dark);
+            }
+
+            // lengan (di belakang badan)
+            foreach (int side in new[] { -1, 1 })
+            {
+                float sx = 96 + side * 42, ex = 96 + side * 58;
+                var arm = Sd.Capsule(sx, 170, ex, 214, 14);
+                c.Draw(arm, shirt);
+                c.NoInk();
+                c.Crescent(arm, side * -7, -4, shirtShade);
+                c.Capsule(ex - side * 1, 220, ex + side * 1, 222, 12, Hex.Dark(shirt, 0.1f)); // manset
+                c.Ink(Ink, dark);
+                var hand = Sd.Circle(ex, 224, 11);
+                c.Draw(hand, skin);
+                c.NoInk(); c.Crescent(hand, -side * 4, -4, skinShade); c.Ink(Ink, dark);
+            }
 
             // badan
-            c.RoundRect(46, 148, 100, 96, 32, shirt);
-            // lengan
-            c.Capsule(54, 172, 38, 216, 13, shirt);
-            c.Capsule(138, 172, 154, 216, 13, shirt);
-            c.Circle(36, 220, 10, skin);
-            c.Circle(156, 220, 10, skin);
-            // kerah dan leher
-            c.Rect(84, 134, 24, 22, skinShade);
-            c.Poly(new[] { new Vector2(80, 150), new Vector2(112, 150), new Vector2(96, 172) }, skinShade);
+            var body = Sd.RoundRect(46, 146, 100, 104, 34);
+            c.Draw(body, shirt);
+            c.NoInk();
+            c.Crescent(body, -16, -6, shirtShade);
+            c.Inside(Sd.Ellipse(70, 166, 16, 10), body, new Color(shirtLight.r, shirtLight.g, shirtLight.b, 0.55f));
+            // lipatan baju
+            c.Arc(70, 236, 18, 250, 300, 2.5f, shirtShade);
+            c.Arc(124, 232, 16, 240, 290, 2.5f, shirtShade);
+            c.Ink(Ink, dark);
+
+            // leher
+            var neck = Sd.RoundRect(82, 128, 28, 30, 10);
+            if (!hijab) c.Draw(neck, skinShade);
+
+            // kerah kemeja
+            if (!hijab && !Has(s, Acc.Apron))
+            {
+                c.Poly(new[] { new Vector2(74, 148), new Vector2(96, 154), new Vector2(88, 168) }, shirtLight);
+                c.Poly(new[] { new Vector2(118, 148), new Vector2(96, 154), new Vector2(104, 168) }, shirtLight);
+            }
+
             if (Has(s, Acc.Tie))
             {
-                c.Poly(new[] { new Vector2(90, 156), new Vector2(102, 156), new Vector2(106, 176), new Vector2(96, 224), new Vector2(86, 176) }, accent);
+                c.Poly(new[] { new Vector2(90, 156), new Vector2(102, 156), new Vector2(98, 164), new Vector2(94, 164) }, Hex.Dark(accent, 0.15f));
+                c.Poly(new[] { new Vector2(93, 164), new Vector2(99, 164), new Vector2(106, 210), new Vector2(96, 224), new Vector2(86, 210) }, accent);
+                c.NoInk(); c.Capsule(92, 180, 102, 174, 1.6f, Hex.Light(accent, 0.35f)); c.Capsule(90, 198, 104, 190, 1.6f, Hex.Light(accent, 0.35f)); c.Ink(Ink, dark);
+            }
+            else if (!Has(s, Acc.Apron) && !hijab)
+            {
+                c.NoInk();
+                for (int i = 0; i < 3; i++) c.Circle(96, 182 + i * 18, 3.2f, Hex.Dark(shirt, 0.35f));
+                c.Ink(Ink, dark);
             }
 
             if (Has(s, Acc.Apron))
             {
-                c.Capsule(72, 150, 68, 176, 3.5f, accent);
-                c.Capsule(120, 150, 124, 176, 3.5f, accent);
-                c.RoundRect(64, 174, 64, 70, 12, accent);
-                c.RoundRect(80, 196, 32, 20, 6, Color.Lerp(accent, Color.white, 0.25f)); // kantong
+                Color apronLight = Hex.Light(accent, 0.3f);
+                c.Capsule(74, 150, 70, 178, 3.2f, accent);
+                c.Capsule(118, 150, 122, 178, 3.2f, accent);
+                var apron = Sd.RoundRect(62, 174, 68, 74, 12);
+                c.Draw(apron, accent);
+                c.NoInk();
+                c.Crescent(apron, -10, -4, Hex.Dark(accent, 0.2f));
+                c.Rect(66, 180, 60, 4, apronLight);                     // jahitan atas
+                c.Ink(2.5f, dark);
+                c.RoundRect(80, 200, 32, 22, 6, apronLight);            // kantong
+                c.NoInk();
+                c.Capsule(84, 205, 108, 205, 1.2f, Hex.Dark(accent, 0.15f));
+                c.Capsule(105, 196, 105, 214, 2.2f, Hex.C("#f2c230")); // sutil di kantong
+                c.Ink(Ink, dark);
             }
 
             // rambut belakang (gaya pendek, acak)
-            if (!hijab && (s.HairStyle == 0 || s.HairStyle == 2)) c.Ellipse(96, 92, 58, 56, hair);
+            if (!hijab && (s.HairStyle == 0 || s.HairStyle == 2))
+            {
+                var back = Sd.Ellipse(96, 92, 58, 56);
+                c.Draw(back, hair);
+                c.NoInk(); c.Crescent(back, 8, -4, hairShade); c.Ink(Ink, dark);
+            }
 
             // telinga dan kepala
+            Shape head;
             if (!hijab)
             {
-                c.Circle(47, 108, 9, skin);
-                c.Circle(145, 108, 9, skin);
-                c.Circle(96, 108, 49, skin);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float ex = 96 + side * 49;
+                    c.Circle(ex, 110, 10, skin);
+                    c.NoInk(); c.Circle(ex + side * 1.5f, 110, 4.5f, skinShade); c.Ink(Ink, dark);
+                }
+                head = Sd.Circle(96, 106, 49);
             }
-            else
+            else head = Sd.Ellipse(96, 112, 44, 50);
+            c.Draw(head, skin);
+            c.NoInk();
+            c.Crescent(head, -9, -9, Hex.Dark(skin, 0.1f));
+            c.Inside(Sd.Ellipse(72, 82, 18, 11), head, new Color(skinLight.r, skinLight.g, skinLight.b, 0.6f));
+            if (hijab)
             {
-                c.Ellipse(96, 112, 44, 50, skin);
+                // tepi jilbab yang membingkai wajah
+                c.Ink(Ink, dark);
+                c.Arc(96, 112, 48, 195, 345, 9, accent);
+                c.NoInk();
             }
+            c.Ink(Ink, dark);
 
             // poni
             if (!hijab)
             {
-                if (s.HairStyle == 0) c.Ellipse(96, 66, 47, 21, hair);
+                if (s.HairStyle == 0)
+                {
+                    var fringe = Sd.Union(Sd.Ellipse(96, 66, 50, 24), Sd.Poly(new[] { new Vector2(52, 70), new Vector2(70, 60), new Vector2(66, 90) }));
+                    c.Draw(fringe, hair);
+                    c.NoInk();
+                    c.Crescent(fringe, 0, -6, hairShade);
+                    c.Arc(80, 74, 22, 210, 260, 4, hairShine);
+                    c.Ink(Ink, dark);
+                }
                 if (s.HairStyle == 1)
                 {
-                    c.Ellipse(96, 66, 49, 23, hair);
-                    c.Capsule(52, 80, 48, 120, 8, hair);
-                    c.Capsule(140, 80, 144, 120, 8, hair);
+                    var fringe = Sd.Union(Sd.Ellipse(96, 66, 51, 25), Sd.Union(Sd.Capsule(52, 76, 48, 128, 9), Sd.Capsule(140, 76, 144, 128, 9)));
+                    c.Draw(fringe, hair);
+                    c.NoInk();
+                    c.Crescent(fringe, 0, -6, hairShade);
+                    c.Arc(80, 76, 24, 210, 262, 4.5f, hairShine);
+                    c.Arc(124, 80, 20, 250, 300, 3.5f, hairShine);
+                    c.Ink(Ink, dark);
                 }
                 if (s.HairStyle == 2)
                 {
-                    c.Ellipse(96, 66, 48, 22, hair);
-                    c.Poly(new[] { new Vector2(60, 64), new Vector2(66, 36), new Vector2(80, 60) }, hair);
-                    c.Poly(new[] { new Vector2(82, 58), new Vector2(96, 28), new Vector2(110, 58) }, hair);
-                    c.Poly(new[] { new Vector2(112, 60), new Vector2(126, 36), new Vector2(134, 64) }, hair);
+                    var spikes = Sd.Union(Sd.Ellipse(96, 66, 50, 23), Sd.Union(
+                        Sd.Poly(new[] { new Vector2(56, 66), new Vector2(62, 32), new Vector2(82, 58) }),
+                        Sd.Union(Sd.Poly(new[] { new Vector2(80, 58), new Vector2(96, 24), new Vector2(112, 58) }),
+                                 Sd.Poly(new[] { new Vector2(110, 58), new Vector2(130, 32), new Vector2(136, 66) }))));
+                    c.Draw(spikes, hair);
+                    c.NoInk();
+                    c.Crescent(spikes, 0, -6, hairShade);
+                    c.Capsule(90, 44, 96, 34, 2.5f, hairShine); c.Capsule(66, 50, 64, 40, 2.2f, hairShine);
+                    c.Ink(Ink, dark);
                 }
-                if (s.HairStyle == 3 && !Has(s, Acc.Peci)) c.Ellipse(96, 64, 26, 8, Color.Lerp(hair, skin, 0.5f));
+                if (s.HairStyle == 3 && !Has(s, Acc.Peci))
+                {
+                    c.NoInk();
+                    c.Ellipse(96, 64, 26, 8, Color.Lerp(hair, skin, 0.5f));
+                    c.Ellipse(82, 70, 10, 5, new Color(1, 1, 1, 0.35f)); // kilau kepala botak
+                    c.Ink(Ink, dark);
+                }
             }
 
             // jenggot
             if (Has(s, Acc.Beard))
-                c.Poly(new[] { new Vector2(56, 118), new Vector2(136, 118), new Vector2(130, 150), new Vector2(96, 166), new Vector2(62, 150) }, hair);
+            {
+                var beard = Sd.Poly(new[] { new Vector2(54, 116), new Vector2(138, 116), new Vector2(132, 150), new Vector2(96, 170), new Vector2(60, 150) });
+                c.Draw(beard, hair);
+                c.NoInk(); c.Crescent(beard, 0, -6, Hex.Dark(hair, 0.15f)); c.Ink(Ink, dark);
+            }
 
-            // wajah
-            c.Circle(79, 108, 7, dark);
-            c.Circle(113, 108, 7, dark);
-            c.Circle(81, 106, 2.5f, Color.white);
-            c.Circle(115, 106, 2.5f, Color.white);
-            c.Circle(64, 124, 9, new Color(0.95f, 0.45f, 0.45f, 0.35f));
-            c.Circle(128, 124, 9, new Color(0.95f, 0.45f, 0.45f, 0.35f));
-            c.Capsule(70, 94, 87, 92, 2.2f, new Color(dark.r, dark.g, dark.b, 0.7f));
-            c.Capsule(105, 92, 122, 94, 2.2f, new Color(dark.r, dark.g, dark.b, 0.7f));
-            c.Arc(96, 118, 13, 25, 155, 4f, Has(s, Acc.Beard) ? Color.white : dark);
+            Face(c, s, skin, skinShade, girly);
 
             // aksesori
+            c.Ink(Ink, dark);
             if (Has(s, Acc.Glasses))
             {
-                c.Ring(79, 108, 14, 4, dark);
-                c.Ring(113, 108, 14, 4, dark);
-                c.Capsule(92, 106, 100, 106, 2, dark);
+                c.NoInk();
+                c.Circle(78, 106, 15, new Color(0.8f, 0.92f, 1f, 0.25f));
+                c.Circle(114, 106, 15, new Color(0.8f, 0.92f, 1f, 0.25f));
+                c.Ring(78, 106, 15, 4.5f, dark);
+                c.Ring(114, 106, 15, 4.5f, dark);
+                c.Capsule(93, 104, 99, 104, 2.2f, dark);
+                c.Capsule(70, 98, 74, 95, 1.6f, new Color(1, 1, 1, 0.8f));
+                c.Capsule(106, 98, 110, 95, 1.6f, new Color(1, 1, 1, 0.8f));
+                c.Ink(Ink, dark);
             }
             if (Has(s, Acc.Headband))
             {
-                c.RoundRect(47, 72, 98, 13, 6, accent);
-                c.Capsule(142, 80, 160, 70, 4, accent);
-                c.Capsule(142, 80, 162, 88, 4, accent);
+                c.Capsule(142, 80, 162, 68, 4.5f, accent);
+                c.Capsule(142, 80, 164, 90, 4.5f, accent);
+                var band = Sd.RoundRect(46, 71, 100, 14, 7);
+                c.Draw(band, accent);
+                c.NoInk(); c.Rect(52, 74, 88, 2.5f, Hex.Light(accent, 0.35f)); c.Ink(Ink, dark);
+                c.Circle(143, 79, 6, Hex.Dark(accent, 0.1f)); // simpul
             }
             if (Has(s, Acc.Cap))
             {
-                c.Ellipse(96, 72, 50, 26, accent);
-                c.Capsule(100, 90, 150, 86, 6, accent);
+                c.Capsule(102, 84, 152, 80, 6.5f, Hex.Dark(accent, 0.15f));
+                var cap = Sd.Intersect(Sd.Ellipse(96, 76, 52, 32), Sd.Rect(30, 30, 132, 58));
+                c.Draw(cap, accent);
+                c.NoInk();
+                c.Crescent(cap, -10, 0, Hex.Dark(accent, 0.2f));
+                c.Arc(96, 76, 30, 225, 315, 2.5f, Hex.Dark(accent, 0.25f));
+                c.Capsule(76, 56, 70, 66, 3, Hex.Light(accent, 0.35f));
+                c.Ink(Ink, dark);
+                c.Circle(96, 44, 4, accent);
             }
             if (Has(s, Acc.Helmet))
             {
-                c.Ellipse(96, 76, 55, 40, accent);
-                c.RoundRect(56, 80, 80, 10, 5, Color.Lerp(accent, Color.black, 0.25f));
-                c.Capsule(104, 96, 150, 92, 6, Color.Lerp(accent, Color.white, 0.2f));
+                var helm = Sd.Intersect(Sd.Ellipse(96, 80, 57, 44), Sd.Rect(30, 30, 132, 58));
+                c.Draw(helm, accent);
+                c.NoInk();
+                c.Crescent(helm, -10, 0, Hex.Dark(accent, 0.2f));
+                c.Capsule(72, 50, 64, 64, 4, Hex.Light(accent, 0.4f));
+                c.Ink(Ink, dark);
+                c.RoundRect(42, 80, 108, 9, 4.5f, Hex.Dark(accent, 0.25f));
+                c.Capsule(106, 74, 150, 70, 6, Hex.Light(accent, 0.25f)); // kaca helm terangkat
             }
             if (Has(s, Acc.Peci))
             {
-                c.RoundRect(58, 46, 76, 36, 12, Hex.C("#161616"));
-                c.Rect(58, 70, 76, 5, Hex.C("#d4af37"));
+                var peci = Sd.RoundRect(58, 44, 76, 38, 10);
+                c.Draw(peci, Hex.C("#1d1d1f"));
+                c.NoInk();
+                c.Rect(60, 70, 72, 5, Hex.C("#d4af37"));
+                c.Capsule(66, 52, 82, 50, 2, new Color(1, 1, 1, 0.25f));
+                c.Ink(Ink, dark);
             }
             if (Has(s, Acc.Headphones))
             {
-                c.Arc(96, 104, 56, 200, 340, 9, Hex.C("#3a3a3a"));
-                c.Circle(44, 112, 14, Hex.C("#e45858"));
-                c.Circle(148, 112, 14, Hex.C("#e45858"));
+                c.Arc(96, 102, 57, 200, 340, 9, Hex.C("#3a3a3a"));
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var cup = Sd.RoundRect(96 + side * 52 - 12, 94, 24, 34, 11);
+                    c.Draw(cup, Hex.C("#e45858"));
+                    c.NoInk(); c.Crescent(cup, 0, -5, Hex.C("#b33b3b")); c.Ink(Ink, dark);
+                }
             }
             if (Has(s, Acc.Bun))
             {
-                c.Circle(96, 40, 24, hair);
-                c.Ellipse(96, 68, 48, 22, hair);
+                var bun = Sd.Circle(96, 38, 24);
+                c.Draw(bun, hair);
+                c.NoInk(); c.Crescent(bun, 6, -4, hairShade); c.Arc(90, 36, 14, 200, 260, 3, hairShine); c.Ink(Ink, dark);
+                var top = Sd.Ellipse(96, 68, 50, 23);
+                c.Draw(top, hair);
+                c.NoInk(); c.Crescent(top, 0, -6, hairShade); c.Arc(82, 76, 22, 215, 260, 3.5f, hairShine); c.Ink(Ink, dark);
+                c.RoundRect(84, 54, 24, 8, 4, Hex.C("#d9473f")); // ikat rambut
             }
             if (Has(s, Acc.GradCap))
             {
-                c.RoundRect(66, 52, 60, 26, 8, accent);
-                c.Poly(new[] { new Vector2(96, 30), new Vector2(166, 52), new Vector2(96, 72), new Vector2(26, 52) }, accent);
-                c.Capsule(150, 56, 154, 88, 3, Hex.C("#d4af37"));
-                c.Circle(154, 92, 6, Hex.C("#d4af37"));
+                c.RoundRect(64, 50, 64, 28, 8, accent);
+                c.Poly(new[] { new Vector2(96, 28), new Vector2(168, 50), new Vector2(96, 72), new Vector2(24, 50) }, accent);
+                c.NoInk();
+                c.Poly(new[] { new Vector2(96, 34), new Vector2(150, 50), new Vector2(96, 44) }, Hex.Light(accent, 0.2f));
+                c.Ink(2.5f, dark);
+                c.Capsule(150, 54, 154, 88, 2.5f, Hex.C("#d4af37"));
+                c.Circle(154, 92, 6, Hex.C("#e8c050"));
+                c.Ink(Ink, dark);
             }
             if (Has(s, Acc.SecurityCap))
             {
-                c.Ellipse(96, 68, 52, 28, accent);
-                c.Capsule(100, 88, 148, 84, 6, Color.Lerp(accent, Color.black, 0.3f));
-                c.Star(96, 62, 11, 5, Hex.C("#d4af37"));
+                c.Capsule(102, 84, 150, 80, 6.5f, Hex.Dark(accent, 0.35f));
+                var cap = Sd.Intersect(Sd.Ellipse(96, 72, 54, 32), Sd.Rect(30, 30, 132, 56));
+                c.Draw(cap, accent);
+                c.NoInk(); c.Crescent(cap, -10, 0, Hex.Dark(accent, 0.25f)); c.Ink(Ink, dark);
+                c.Rect(46, 76, 100, 8, Hex.Dark(accent, 0.3f));
+                c.Star(96, 60, 11, 5, Hex.C("#e8c050"));
             }
+            c.NoInk();
             return c.ToSprite();
+        }
+
+        static void Face(Canvas2D c, CharStyle s, Color skin, Color skinShade, bool girly)
+        {
+            Color dark = InkColor;
+            Color brow = Color.Lerp(Hex.C(s.Hair), dark, 0.5f);
+            bool beard = Has(s, Acc.Beard);
+            c.NoInk();
+
+            // pipi merona
+            c.Ellipse(62, 124, 10, 7, new Color(0.96f, 0.42f, 0.42f, 0.38f));
+            c.Ellipse(130, 124, 10, 7, new Color(0.96f, 0.42f, 0.42f, 0.38f));
+
+            // alis tebal dan ekspresif
+            c.Capsule(66, 88, 88, 85, 3.2f, brow);
+            c.Capsule(104, 85, 126, 88, 3.2f, brow);
+
+            // mata besar: putih, iris, pupil, dua kilau
+            foreach (float ex in new[] { 78f, 114f })
+            {
+                c.Ink(2.2f, dark);
+                c.Ellipse(ex, 106, 10, 12, Color.white);
+                c.NoInk();
+                c.Circle(ex + 1, 108, 7.5f, Hex.C("#5a3420"));
+                c.Circle(ex + 1, 109, 4.2f, Hex.C("#140b08"));
+                c.Circle(ex + 3.5f, 104.5f, 2.8f, Color.white);
+                c.Circle(ex - 2, 112, 1.3f, new Color(1, 1, 1, 0.8f));
+                if (girly)
+                {
+                    float side = ex < 96 ? -1f : 1f;
+                    c.Capsule(ex + side * 8, 98, ex + side * 13, 94, 1.6f, dark);
+                    c.Capsule(ex + side * 4, 95, ex + side * 7, 90, 1.6f, dark);
+                }
+            }
+
+            // hidung kecil
+            c.Arc(96, 116, 4, 20, 160, 2.6f, skinShade);
+
+            // mulut: senyum terbuka dengan lidah
+            var mouth = Sd.Intersect(Sd.Ellipse(96, 124, 12, 11), Sd.Rect(80, 124, 32, 14));
+            c.Ink(2.4f, dark);
+            c.Draw(mouth, Hex.C("#7a2a22"));
+            c.NoInk();
+            c.Inside(Sd.Ellipse(98, 134, 8, 5), mouth, Hex.C("#e8706a"));
+            c.Inside(Sd.Rect(80, 124, 32, 3.5f), mouth, Color.white);
+            if (beard) c.Arc(96, 124, 12, 20, 160, 2f, new Color(1, 1, 1, 0.6f));
         }
     }
 }
