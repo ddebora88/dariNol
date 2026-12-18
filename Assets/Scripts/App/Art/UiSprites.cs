@@ -341,5 +341,56 @@ namespace DariNol.App.Art
                 return c.ToSprite(new Vector4(36, 36, 26, 26)); // kiri, bawah, kanan, atas: ekor ikut sudut kiri bawah
             });
         }
+
+        /// <summary>Wajan penggorengan dilihat dari samping, 160x80.</summary>
+        public static Sprite Wok()
+        {
+            return Cached("wok", () =>
+            {
+                var c = new Canvas2D(160, 80);
+                c.Capsule(2, 30, 22, 34, 6, C("#7a4a2a"));          // gagang kayu
+                c.Ring(150, 30, 7, 3, C("#2b2b2b"));                 // pegangan kanan
+                // badan wajan: setengah elips bagian bawah
+                var bowl = new Vector2[25];
+                for (int i = 0; i <= 24; i++)
+                {
+                    float a = Mathf.PI * i / 24f;
+                    bowl[i] = new Vector2(80 + 70 * Mathf.Cos(a), 32 + 40 * Mathf.Sin(a));
+                }
+                c.Poly(bowl, C("#2b2b2b"));
+                c.Ellipse(80, 32, 68, 12, C("#454545"));            // bibir wajan
+                c.Ellipse(80, 33, 58, 8, C("#e0a83a", 0.85f));      // minyak panas
+                c.Ellipse(62, 31, 14, 3, C("#fff2b8", 0.7f));       // kilau minyak
+                return c.ToSprite();
+            });
+        }
+
+        /// <summary>Kompor kecil dengan api; api dianimasikan terpisah.</summary>
+        public static Sprite Stove()
+        {
+            return Cached("stove", () =>
+            {
+                var c = new Canvas2D(180, 60);
+                c.RoundRect(0, 10, 180, 50, 10, C("#6f7a8a"));
+                c.RoundRect(6, 16, 168, 8, 4, C("#8a96a8"));
+                c.Circle(30, 42, 7, C("#2b2b2b"));
+                c.Circle(150, 42, 7, C("#2b2b2b"));
+                return c.ToSprite();
+            });
+        }
+
+        public static Sprite Flame()
+        {
+            return Icon("flame", c =>
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float x = 24 + i * 24;
+                    c.Ellipse(x, 66, 12, 24, C("#ff7a2a"));
+                    c.Poly(new[] { new Vector2(x - 10, 56), new Vector2(x, 26), new Vector2(x + 10, 56) }, C("#ff7a2a"));
+                    c.Ellipse(x, 72, 6, 14, C("#ffd23f"));
+                }
+            });
+        }
     }
 }

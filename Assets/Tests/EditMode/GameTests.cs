@@ -10,15 +10,17 @@ namespace DariNol.Tests
     public class EkonomiDasarTests
     {
         [Test]
-        public void Bakwan_SatuKetukan_Harga2000_Laba1000_TanpaTipJikaLambat()
+        public void Bakwan_Harga2000_Laba1000_TanpaTipJikaLambat_KecualiBonusMatangPas()
         {
             var h = Make();
             var c = SpawnOne(h.Game);
             c.MenuId = "bakwan";
-            c.Patience = c.MaxPatience * 0.3; // sudah lama menunggu => tanpa tip
-            h.Game.Tap(c.Id);
-            Assert.That(h.Game.State.Money, Is.EqualTo(1000));
-            Assert.That(h.Game.State.Omzet, Is.EqualTo(2000));
+            c.Request = null;
+            c.Patience = c.MaxPatience * 0.3; // sudah lama menunggu => tanpa tip kecepatan
+            Layani(h.Game, c);
+            // laba 1.000 + bonus matang pas 10% dari 2.000
+            Assert.That(h.Game.State.Money, Is.EqualTo(1200));
+            Assert.That(h.Game.State.Omzet, Is.EqualTo(2200));
             Assert.That(h.Game.State.Stats.Served, Is.EqualTo(1));
         }
 
@@ -30,9 +32,9 @@ namespace DariNol.Tests
             c.MenuId = "bakwan";
             c.Request = null; // tanpa permintaan khusus
             c.Patience = c.MaxPatience;
-            h.Game.Tap(c.Id);
-            Assert.That(h.Game.State.Stats.Tips, Is.EqualTo(1000));
-            Assert.That(h.Game.State.Omzet, Is.EqualTo(3000));
+            Layani(h.Game, c);
+            Assert.That(h.Game.State.Stats.Tips, Is.EqualTo(1200)); // 50% cepat + 10% matang pas
+            Assert.That(h.Game.State.Omzet, Is.EqualTo(3200));
         }
 
         [Test]
@@ -157,7 +159,7 @@ namespace DariNol.Tests
             var c = SpawnOne(h.Game);
             c.MenuId = "bakwan";
             h.Game.State.Omzet = Cfg.Stages[1].OmzetNeeded - 1;
-            h.Game.Tap(c.Id);
+            Layani(h.Game, c);
             Assert.That(h.Game.State.Stage, Is.EqualTo(2));
             Assert.That(h.Game.State.Stars, Is.EqualTo(10));
             Assert.That(h.Events.Exists(e => e.Type == GameEventType.Stage && e.Stage == 2), Is.True);
@@ -302,7 +304,8 @@ namespace DariNol.Tests
             var c = SpawnOne(h.Game);
             c.CharId = ch.Id;
             c.MenuId = ch.Fav;
-            h.Game.Tap(c.Id);
+            c.Request = null;
+            Layani(h.Game, c);
             Assert.That(h.Events.Exists(e => e.Type == GameEventType.Story && e.CharId == ch.Id && e.Index == 0), Is.True);
         }
 
@@ -400,10 +403,20 @@ namespace DariNol.Tests
                 if (tapAcc >= 0.4)
                 {
                     tapAcc = 0;
+                    // pemain wajar: pilih pelanggan paling tidak sabar yang bisa dikerjakan sekarang,
+                    // angkat gorengan saat sudah matang pas, dan turuti permintaannya
                     Customer c = null;
-                    foreach (var x in g.Queue) if (c == null || x.Patience < c.Patience) c = x;
-                    if (c != null && c.Request != null && c.Choice == null) g.Choose(c.Id, c.Request);
-                    if (c != null) g.Tap(c.Id);
+                    foreach (var x in g.Queue)
+                    {
+                        if (x.Frying && x.Doneness < (x.Garing ? Cfg.GaringMin : Cfg.DoneMin) + 0.1) continue;
+                        if (c == null || x.Patience < c.Patience) c = x;
+                    }
+                    if (c != null)
+                    {
+                        var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+                        if (c.Finishing && req != null && req.Extra != null && !c.Added.Contains(req.Extra)) g.AddExtra(c.Id, req.Extra);
+                        else g.Tap(c.Id);
+                    }
                 }
                 if (step % 10 == 0) BuyCheapest(g);
                 if (!reached.ContainsKey(g.State.Stage)) reached[g.State.Stage] = step * dt / 60;

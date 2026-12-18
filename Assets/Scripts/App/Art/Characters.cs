@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace DariNol.App.Art
 {
-    public enum Acc { Glasses, Cap, Hijab, Peci, Helmet, Headphones, Bun, Tie, Beard, GradCap, SecurityCap, Suitcase }
+    public enum Acc { Glasses, Cap, Hijab, Peci, Helmet, Headphones, Bun, Tie, Beard, GradCap, SecurityCap, Suitcase, Apron, Headband }
 
     public sealed class CharStyle
     {
@@ -37,6 +37,7 @@ namespace DariNol.App.Art
                 case "joko": return S("#d9a066", "#2b1b12", "#6f7a8a", "#3a3a3a", 2, Acc.Headphones);
                 case "slamet": return S("#a8683f", "#1b1b1b", "#2c3e68", "#2c3e68", 0, Acc.SecurityCap);
                 case "soleh": return S("#d9a066", "#f0f0f0", "#fafafa", "#151515", 3, Acc.Peci, Acc.Beard);
+                case "abang": return S("#c98b5e", "#1b1b1b", "#f4f4f4", "#d9473f", 0, Acc.Headband, Acc.Apron); // pemilik warung (pemain)
                 case "bayu": return S("#d9a066", "#1b1b1b", "#ef8a3c", "#2c6fb0", 0, Acc.Cap, Acc.Suitcase);
                 default: return S("#e0a97a", "#2b1b12", "#4a90d9", "#2b2b2b", 0);
             }
@@ -115,6 +116,14 @@ namespace DariNol.App.Art
                 c.Poly(new[] { new Vector2(90, 156), new Vector2(102, 156), new Vector2(106, 176), new Vector2(96, 224), new Vector2(86, 176) }, accent);
             }
 
+            if (Has(s, Acc.Apron))
+            {
+                c.Capsule(72, 150, 68, 176, 3.5f, accent);
+                c.Capsule(120, 150, 124, 176, 3.5f, accent);
+                c.RoundRect(64, 174, 64, 70, 12, accent);
+                c.RoundRect(80, 196, 32, 20, 6, Color.Lerp(accent, Color.white, 0.25f)); // kantong
+            }
+
             // rambut belakang (gaya pendek, acak)
             if (!hijab && (s.HairStyle == 0 || s.HairStyle == 2)) c.Ellipse(96, 92, 58, 56, hair);
 
@@ -171,6 +180,12 @@ namespace DariNol.App.Art
                 c.Ring(79, 108, 14, 4, dark);
                 c.Ring(113, 108, 14, 4, dark);
                 c.Capsule(92, 106, 100, 106, 2, dark);
+            }
+            if (Has(s, Acc.Headband))
+            {
+                c.RoundRect(47, 72, 98, 13, 6, accent);
+                c.Capsule(142, 80, 160, 70, 4, accent);
+                c.Capsule(142, 80, 162, 88, 4, accent);
             }
             if (Has(s, Acc.Cap))
             {
