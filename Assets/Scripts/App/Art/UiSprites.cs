@@ -392,5 +392,58 @@ namespace DariNol.App.Art
                 }
             });
         }
+
+        /// <summary>Badan gerobak kayu (sama dengan gerobak di gambar warung), dipasang di depan abang. 196x74.</summary>
+        public static Sprite Counter()
+        {
+            return Cached("counter", () =>
+            {
+                var c = new Canvas2D(196, 74);
+                c.RoundRect(8, 10, 180, 64, 10, C("#c97a35"));
+                c.RoundRect(0, 0, 196, 16, 7, C("#e8a95e"));
+                c.RoundRect(70, 30, 56, 26, 6, C("#b56a2a"));
+                c.Capsule(84, 43, 112, 43, 3, C("#e8a95e"));
+                return c.ToSprite();
+            });
+        }
+
+        /// <summary>Sambal di atas gorengan (dipasang di atas gambar makanan).</summary>
+        public static Sprite SambalTop()
+        {
+            return Icon("sambaltop", c =>
+            {
+                c.Ellipse(44, 40, 24, 11, C("#c92a1e"));
+                c.Circle(30, 36, 9, C("#e0402a"));
+                c.Circle(58, 34, 8, C("#e0402a"));
+                c.Circle(48, 46, 7, C("#a81f14"));
+                c.Circle(38, 30, 2.5f, C("#ffd23f"));
+                c.Circle(56, 42, 2.5f, C("#ffd23f"));
+                c.Circle(40, 44, 3f, C("#ff7a59", 0.8f));
+            });
+        }
+
+        /// <summary>Taburan gula (kilau putih) di atas makanan atau minuman.</summary>
+        public static Sprite SugarTop()
+        {
+            return Icon("sugartop", c =>
+            {
+                float[,] p = { { 30, 30 }, { 50, 22 }, { 66, 34 }, { 40, 48 }, { 60, 52 }, { 24, 50 }, { 74, 20 } };
+                for (int i = 0; i < p.GetLength(0); i++) c.Star(p[i, 0], p[i, 1], 7 - (i % 3), 2f, C("#ffffff"));
+            });
+        }
+
+        /// <summary>Kantong kertas cokelat berisi pesanan yang dibungkus.</summary>
+        public static Sprite Bag()
+        {
+            return Icon("bag", c =>
+            {
+                c.RoundRect(18, 30, 60, 58, 8, C("#b07a45"));
+                c.RoundRect(18, 30, 60, 58, 8, C("#c98f55"));
+                c.Poly(new[] { new Vector2(18, 34), new Vector2(30, 18), new Vector2(66, 18), new Vector2(78, 34) }, C("#a86c38"));
+                c.RoundRect(24, 44, 48, 6, 3, C("#e45858"));          // karet gelang
+                c.Capsule(34, 62, 62, 62, 2, C("#8a5a2a", 0.6f));
+                c.Capsule(34, 72, 54, 72, 2, C("#8a5a2a", 0.6f));
+            });
+        }
     }
 }

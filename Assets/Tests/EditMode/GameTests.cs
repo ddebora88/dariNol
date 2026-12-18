@@ -121,10 +121,10 @@ namespace DariNol.Tests
         {
             var g = Make().Game;
             g.State.Money = 10000000000;
-            Assert.That(g.Slots(), Is.EqualTo(1));
+            Assert.That(g.Slots(), Is.EqualTo(2)); // dua meja sejak awal
             Assert.That(g.BuyUpgrade(UpgradeKind.Etalase).Ok, Is.True);
-            Assert.That(g.Slots(), Is.EqualTo(2));
-            Assert.That(g.CanBuyUpgrade(UpgradeKind.Etalase).Ok, Is.False); // tahap 1 maksimal 2 meja
+            Assert.That(g.Slots(), Is.EqualTo(3));
+            Assert.That(g.CanBuyUpgrade(UpgradeKind.Etalase).Ok, Is.False); // tahap 1 maksimal 3 meja
             g.State.Stage = 3;
             Assert.That(g.CanBuyUpgrade(UpgradeKind.Etalase).Ok, Is.True);
         }

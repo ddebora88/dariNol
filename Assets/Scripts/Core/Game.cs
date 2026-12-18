@@ -156,10 +156,10 @@ namespace DariNol.Core
         public double PriceMult() { return Math.Pow(Cfg.PriceGrowth, State.Level(UpgradeKind.Bumbu)); }
 
         /// <summary>Batas meja dari tahap saat ini: tahap 1 = 2 meja, tahap 5 = 6 meja.</summary>
-        public int SlotCap() { return Math.Min(Cfg.MaxSlots, State.Stage + 1); }
+        public int SlotCap() { return Math.Min(Cfg.MaxSlots, State.Stage + Cfg.StartSlots); }
 
         /// <summary>Meja dari upgrade, dibatasi tahap. Tidak termasuk meja tambahan event.</summary>
-        public int BaseSlots() { return Math.Min(SlotCap(), 1 + State.Level(UpgradeKind.Etalase)); }
+        public int BaseSlots() { return Math.Min(SlotCap(), Cfg.StartSlots + State.Level(UpgradeKind.Etalase)); }
 
         public int Slots() { return BaseSlots() + (CurrentSeason == Season.Lebaran ? Cfg.LebaranExtraSlots : 0); }
 
