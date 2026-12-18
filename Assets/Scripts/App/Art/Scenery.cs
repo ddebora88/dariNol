@@ -295,41 +295,176 @@ namespace DariNol.App.Art
             c.Inside(Sd.Rect(172 + ox, 157 + oy, 196, 6), top, Hex.Dark(woodTop, 0.15f));
         }
 
+        /// <summary>Jenis gorengan kecil untuk isi etalase.</summary>
+        enum Gor { TahuIsi, Tempe, Pisang, Bakwan, Cireng, Risol }
+
+        /// <summary>Satu gorengan kecil (sekitar 2r lebar) untuk tumpukan di etalase dan peniris.</summary>
+        static void Mini(Canvas2D c, Gor kind, float x, float y, float r, int seed)
+        {
+            c.Ink(1.6f, InkC);
+            switch (kind)
+            {
+                case Gor.TahuIsi:
+                    {
+                        var t = Sd.Union(Sd.Circle(x, y + r * 0.1f, r * 0.85f), Sd.Poly(new[] { new Vector2(x - r, y + r * 0.6f), new Vector2(x + r, y + r * 0.6f), new Vector2(x, y - r) }));
+                        c.Draw(t, C("#d9963a"));
+                        c.NoInk();
+                        c.Crescent(t, -2, -2, C("#b4732a"));
+                        c.Capsule(x - r * 0.3f, y - r * 0.2f, x - r * 0.55f, y - r * 0.9f, 1.1f, C("#f6efc8")); // tauge mencuat
+                        c.Capsule(x + r * 0.2f, y - r * 0.3f, x + r * 0.5f, y - r * 0.95f, 1.1f, C("#f6efc8"));
+                        break;
+                    }
+                case Gor.Tempe:
+                    {
+                        var t = Sd.RoundRect(x - r * 1.2f, y - r * 0.55f, r * 2.4f, r * 1.1f, r * 0.45f);
+                        c.Draw(t, C("#e2b458"));
+                        c.NoInk();
+                        c.Crescent(t, -2, -2, C("#c08a3a"));
+                        c.Capsule(x - r * 0.7f, y - r * 0.1f, x - r * 0.2f, y - r * 0.25f, 1.1f, C("#4f9a3a"));
+                        c.Capsule(x + r * 0.2f, y + r * 0.2f, x + r * 0.7f, y, 1.1f, C("#4f9a3a"));
+                        break;
+                    }
+                case Gor.Pisang:
+                    {
+                        var t = Sd.Capsule(x - r, y + r * 0.25f, x + r, y - r * 0.25f, r * 0.48f);
+                        c.Draw(t, C("#eeae45"));
+                        c.NoInk();
+                        c.Crescent(t, -1.5f, -2, C("#c8862c"));
+                        c.Speckle(t, seed, 3, 0.6f, 1f, C("#fff0c0"));
+                        break;
+                    }
+                case Gor.Bakwan:
+                    {
+                        var t = Sd.Union(Sd.Circle(x, y, r * 0.85f), Sd.Union(Sd.Circle(x - r * 0.6f, y + r * 0.1f, r * 0.45f), Sd.Circle(x + r * 0.55f, y - r * 0.2f, r * 0.45f)));
+                        c.Draw(t, C("#d9902f"));
+                        c.NoInk();
+                        c.Crescent(t, -2, -2, C("#b06e20"));
+                        c.Circle(x - r * 0.2f, y - r * 0.2f, 1.2f, C("#e8742a"));
+                        c.Circle(x + r * 0.3f, y + r * 0.2f, 1.2f, C("#5aa84a"));
+                        break;
+                    }
+                case Gor.Cireng:
+                    {
+                        var t = Sd.Ellipse(x, y, r * 1.05f, r * 0.7f);
+                        c.Draw(t, C("#f1e4c4"));
+                        c.NoInk();
+                        c.Crescent(t, -2, -2, C("#d8c49a"));
+                        c.Speckle(t, seed, 3, 0.6f, 1f, C("#c9b080"));
+                        break;
+                    }
+                default:
+                    {
+                        var t = Sd.Capsule(x - r * 0.9f, y, x + r * 0.9f, y, r * 0.55f);
+                        c.Draw(t, C("#c98a3a"));
+                        c.NoInk();
+                        c.Speckle(t, seed, 6, 0.6f, 1f, C("#8a5420"));
+                        break;
+                    }
+            }
+            c.Ink(Ink, InkC);
+        }
+
+        /// <summary>Etalase kaca khas gerobak gorengan: rangka kayu, dua rak penuh gorengan matang. (x, y) = kiri atas.</summary>
+        static void Etalase(Canvas2D c, float x, float y, float w, float h)
+        {
+            Color frame = C("#a85f2a");
+            c.Ink(Ink, InkC);
+            var box = Sd.RoundRect(x, y, w, h, 4);
+            c.Draw(box, C("#e6f4f6"));
+            c.NoInk();
+            c.Inside(Sd.Rect(x, y, w, h), box, C("#d6edf1"));
+            // isi: dua rak, masing-masing tiga tumpukan gorengan matang (tiga di bawah, dua di atas)
+            float shelf = y + h * 0.5f;
+            Gor[] kinds = { Gor.Pisang, Gor.Cireng, Gor.Risol, Gor.Bakwan, Gor.Tempe, Gor.TahuIsi };
+            float gw = (w - 8) / 3f, r = Mathf.Min(gw / 5.2f, h / 9f);
+            for (int k = 0; k < 6; k++)
+            {
+                float gx = x + 4 + (k % 3 + 0.5f) * gw;
+                float gy = (k < 3 ? shelf : y + h - 3) - r - 1;
+                Gor g = kinds[k];
+                for (int i = 0; i < 3; i++) Mini(c, g, gx + (i - 1) * r * 1.6f, gy, r, 200 + k * 10 + i);
+                for (int i = 0; i < 2; i++) Mini(c, g, gx + (i - 0.5f) * r * 1.6f, gy - r * 1.1f, r, 205 + k * 10 + i);
+            }
+            // rak kaca dan rangka kayu
+            c.Ink(1.6f, InkC);
+            c.Rect(x + 2, shelf, w - 4, 3, C("#bcdde4"));
+            c.Ink(Ink, InkC);
+            c.Rect(x - 2, y - 4, w + 4, 7, frame);                     // tutup atas
+            c.Rect(x - 2, y + h - 3, w + 4, 6, frame);                 // alas
+            c.Rect(x - 2, y - 2, 5, h + 2, frame); c.Rect(x + w - 3, y - 2, 5, h + 2, frame);
+            c.NoInk();
+            c.Rect(x, y - 3, w, 2, Hex.Light(frame, 0.35f));
+            // pintu geser kaca dan kilau
+            c.Capsule(x + w * 0.5f, y + 4, x + w * 0.5f, y + h - 4, 0.8f, C("#9cc9d3"));
+            c.Capsule(x + 7, y + h - 6, x + 15, y + 5, 2, new Color(1, 1, 1, 0.75f));
+            c.Capsule(x + 14, y + h - 6, x + 20, y + 12, 1.2f, new Color(1, 1, 1, 0.55f));
+            c.Capsule(x + w * 0.5f + 6, y + h - 6, x + w * 0.5f + 13, y + 5, 1.6f, new Color(1, 1, 1, 0.5f));
+            c.Ink(Ink, InkC);
+        }
+
+        /// <summary>Tabung gas elpiji 3 kg hijau ("tabung melon") dengan regulator dan selang ke kompor.</summary>
+        static void GasTank(Canvas2D c, float x, float baseY)
+        {
+            c.NoInk();
+            c.Ellipse(x, baseY + 2, 22, 4, new Color(0, 0, 0, 0.2f));
+            c.Ink(Ink, InkC);
+            // selang karet dari regulator ke bawah wajan
+            c.Capsule(x - 2, baseY - 64, x - 16, baseY - 72, 2.2f, C("#4a4a52"));
+            c.Capsule(x - 16, baseY - 72, 358, 186, 2.2f, C("#4a4a52"));
+            c.RoundRect(x - 16, baseY - 10, 32, 10, 4, C("#4f9a3a"));  // cincin kaki
+            var body = Sd.Ellipse(x, baseY - 30, 22, 22);
+            c.Draw(body, C("#6cbf4a"));
+            c.NoInk();
+            c.Crescent(body, -7, -5, C("#4f9a3a"));
+            c.Arc(x - 4, baseY - 34, 13, 200, 250, 3, C("#c6efa8", 0.85f));
+            c.Ring(x + 2, baseY - 26, 7, 1.6f, C("#4f9a3a"));          // cap timbul di badan
+            // cincin pelindung atas dengan lubang pegangan
+            c.Ink(2.2f, InkC);
+            var collar = Sd.RoundRect(x - 13, baseY - 62, 26, 14, 5);
+            c.Draw(collar, C("#6cbf4a"));
+            c.NoInk();
+            c.RoundRect(x - 8, baseY - 59, 6, 6, 2, InkC); c.RoundRect(x + 2, baseY - 59, 6, 6, 2, InkC);
+            c.Ink(2f, InkC);
+            c.RoundRect(x - 6, baseY - 70, 12, 9, 2, C("#c9ccd2"));      // regulator
+            c.Circle(x, baseY - 66, 2.5f, C("#e0473f"));
+            c.Ink(Ink, InkC);
+        }
+
         static void Cart(Canvas2D c)
         {
             Soft(c, 270, GroundY + 6, 124, 10, new Color(0, 0, 0, 0.18f));
             Wheel(c, 220, 224, 24); Wheel(c, 330, 224, 24);
-            c.Ink(Ink, InkC);
-            c.Capsule(360, 200, 392, 186, 4, C("#8a5a2a")); // pegangan dorong
+            GasTank(c, 384, GroundY);
             CartBody(c, 0, 0);
-            // etalase kaca berisi gorengan
-            c.Ink(Ink, InkC);
-            c.RoundRect(192, 108, 100, 42, 8, C("#dff3f7"));
-            c.NoInk();
-            c.RoundRect(196, 112, 92, 34, 6, C("#bfe3ec", 0.6f));
-            c.Ink(2f, InkC);
-            c.Circle(212, 136, 9, C("#d9902f")); c.Circle(234, 139, 9, C("#e0a03a")); c.Circle(256, 136, 9, C("#d9902f"));
-            c.RoundRect(266, 128, 18, 14, 6, C("#f0b64a"));
-            c.NoInk();
-            c.Speckle(Sd.Rect(203, 127, 80, 18), 5, 14, 0.8f, 1.5f, C("#9a5a18"));
-            c.Capsule(200, 116, 214, 116, 2.5f, new Color(1, 1, 1, 0.8f)); c.Capsule(200, 122, 206, 122, 2, new Color(1, 1, 1, 0.6f));
-            // kaleng kerupuk di meja (wajan dipasang terpisah di depan abang)
-            c.Ink(Ink, InkC);
-            var tin = Sd.RoundRect(318, 106, 34, 42, 5);
-            c.Draw(tin, C("#d9473f"));
-            c.NoInk();
-            c.RoundRect(322, 114, 26, 26, 4, C("#e9f5f8"));
-            c.Circle(330, 122, 5, C("#f6e7c0")); c.Circle(340, 126, 5, C("#f3dfae")); c.Circle(332, 132, 5, C("#f6e7c0"));
-            c.Capsule(324, 116, 328, 124, 1.5f, new Color(1, 1, 1, 0.8f));
-            c.Ink(2.5f, InkC);
-            c.RoundRect(316, 100, 38, 9, 4, C("#b5332a"));
             // tiang dan atap
             c.Ink(Ink, InkC);
-            c.Capsule(190, 100, 190, 148, 3, C("#8a5a2a")); c.Capsule(350, 100, 350, 148, 3, C("#8a5a2a"));
-            Awning(c, 170, 370, 72, 108, 6, "#d9473f", "#fff4e0");
+            c.Capsule(190, 80, 190, 148, 3, C("#8a5a2a")); c.Capsule(350, 80, 350, 148, 3, C("#8a5a2a"));
+            Awning(c, 170, 370, 50, 84, 6, "#d9473f", "#fff4e0");
             c.Ink(Ink, InkC);
-            c.RoundRect(176, 64, 188, 10, 5, C("#b5532f"));
-            Lamp(c, 270, 128);
+            c.RoundRect(176, 42, 188, 10, 5, C("#b5532f"));
+            // kantong plastik tergantung di tiang kiri
+            c.Capsule(190, 92, 180, 96, 1.2f, C("#5a3a22"));
+            c.Ink(2f, InkC);
+            c.Poly(new[] { new Vector2(170, 100), new Vector2(186, 100), new Vector2(188, 122), new Vector2(168, 122) }, C("#ff8fb1"));
+            c.Poly(new[] { new Vector2(174, 98), new Vector2(188, 98), new Vector2(190, 116), new Vector2(176, 118) }, C("#2b2b2b"));
+            c.Ring(178, 98, 4, 1.8f, C("#ff8fb1"));
+            c.Ink(Ink, InkC);
+            // etalase kaca penuh gorengan di sisi kiri meja
+            Etalase(c, 178, 90, 84, 56);
+            // cabai rawit dan kertas pembungkus di atas etalase
+            c.Ink(1.6f, InkC);
+            c.RoundRect(186, 76, 26, 10, 3, C("#f4ecd8"));
+            c.RoundRect(188, 72, 24, 6, 2, C("#e9dcc0"));
+            c.Ellipse(238, 82, 15, 5, C("#ffffff"));
+            c.NoInk();
+            for (int i = 0; i < 7; i++)
+                c.Capsule(227 + i * 3.5f, 80 - (i % 2) * 2, 230 + i * 3.5f, 75 - (i % 2) * 2, 1.5f, C(i % 3 == 0 ? "#d9302a" : "#3f9a3a"));
+            // peniris kawat berisi gorengan yang baru diangkat (kanan wajan)
+            c.Ink(2f, InkC);
+            c.Capsule(346, 132, 368, 132, 1.5f, C("#9aa0a8"));
+            c.Capsule(346, 146, 346, 132, 1.5f, C("#9aa0a8")); c.Capsule(368, 146, 368, 132, 1.5f, C("#9aa0a8"));
+            Mini(c, Gor.TahuIsi, 352, 140, 6, 140); Mini(c, Gor.Pisang, 362, 141, 6, 141);
+            Lamp(c, 300, 102);
         }
 
         static void Stool(Canvas2D c, float x, float y)
