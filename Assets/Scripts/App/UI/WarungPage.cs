@@ -19,6 +19,9 @@ namespace DariNol.App.UI
             public Text Say;
             public Image[] Dots;
             public RectTransform DotsRow, FryRow, FinishRow;
+            public Image ChipBg;
+            public Text Chip;
+            public string ChipKey;
             public Image FryFill;
             public Text FryLabel;
             public float FryView;
@@ -230,6 +233,19 @@ namespace DariNol.App.UI
                 bText.resizeTextMaxSize = 34;
                 panelButtons[exId] = b;
             }
+            // pesanan salah (mentah, gosong, salah tambahan): buang dan masak ulang
+            panelRedo = U.Btn(panel, "Ulangi", U.T.Low, Color.white, 34, () =>
+            {
+                if (focusId < 0) return;
+                var r = ctx.Game.Redo(focusId);
+                if (!r.Ok) Say(r.Reason, 1.6f);
+            }, "Redo");
+            U.LE((RectTransform)panelRedo.transform, minW: 0, prefW: 10, flexW: 1);
+            var redoText = panelRedo.GetComponentInChildren<Text>();
+            redoText.resizeTextForBestFit = true;
+            redoText.resizeTextMinSize = 14;
+            redoText.resizeTextMaxSize = 34;
+            panelRedo.gameObject.SetActive(false);
             var serve = panelServe = U.Btn(panel, "Sajikan", U.T.Good, Color.white, 34, () => { if (focusId >= 0) ctx.Game.Tap(focusId); }, "Serve");
             U.LE((RectTransform)serve.transform, minW: 0, prefW: 10, flexW: 1.3f);
             panel.gameObject.SetActive(false);
@@ -366,6 +382,16 @@ namespace DariNol.App.UI
             ctx.Fx.Burst(at + new Vector2(0f, 60f), UiSprites.Circle(), 12, 160f, 16f, 0.6f, tint);
         }
 
+        void KitchenRedo(Customer c)
+        {
+            Focus(c);
+            Say("Buang, masak ulang!", 1.6f);
+            Anim.Hop(abangRt, 22f, 0.25f);
+            ApplyExtras(wokFood, wokSambal, wokSugar, c);
+            wokFood.gameObject.SetActive(false);
+            panelKey = null;
+        }
+
         void KitchenServed(int customerId)
         {
             if (customerId != focusId) return;
@@ -401,6 +427,16 @@ namespace DariNol.App.UI
                 t.text = added ? ex.Done : ex.Label;
                 t.color = added ? Color.white : U.T.AccentInk;
             }
+            bool redo = Game.NeedsRedo(c);
+            bool wasRedo = panelRedo.gameObject.activeSelf;
+            panelRedo.gameObject.SetActive(redo);
+            if (redo && !wasRedo && wasShown) Anim.PopIn((RectTransform)panelRedo.transform, 0.25f, 0.6f);
+            // masih ada yang salah atau kurang = disajikan tanpa tip; beri tahu di tombolnya
+            var st = panelServe.GetComponentInChildren<Text>();
+            st.text = Game.Problem(c) != null ? "Sajikan\n(tanpa tip)" : "Sajikan";
+            st.resizeTextForBestFit = true;
+            st.resizeTextMinSize = 14;
+            st.resizeTextMaxSize = 34;
             if (!wasShown) Anim.PopIn(panel, 0.25f, 0.8f);
         }
 
@@ -483,7 +519,7 @@ namespace DariNol.App.UI
         string tutNote = "";
         float tutSpawnAt = -1f;   // waktu munculnya pelanggan latihan kedua (contoh dibungkus)
         float lastTime;
-        Button panelServe;
+        Button panelServe, panelRedo;
 
         public bool TutorialActive { get { return tutStep >= 0; } }
 
@@ -595,6 +631,11 @@ namespace DariNol.App.UI
                     tutNote = e.Ok ? "Sip, sesuai permintaan! " : "Itu bukan yang diminta, tapi tidak apa-apa. ";
                     if (tutStep <= 2) SetTutStep(3);
                     else if (tutStep <= 6) SetTutStep(7);
+                    break;
+                case GameEventType.Redo:
+                    // masak ulang: kembali ke langkah ketuk kartu
+                    tutNote = "Oke, kita masak ulang. ";
+                    SetTutStep(tutStep <= 3 ? 0 : 4);
                     break;
                 case GameEventType.Serve:
                 case GameEventType.Leave:
@@ -910,7 +951,7 @@ namespace DariNol.App.UI
             Place(finishRow, 0.41f, 0.20f, 0.98f, 0.44f);
             var chip = U.Card(finishRow, "Bg", new Color(U.T.Accent.r, U.T.Accent.g, U.T.Accent.b, 0.25f), 14);
             U.Stretch(chip.rectTransform);
-            var chipText = U.Label(finishRow, "Pilih tambahan & Sajikan di gerobak", 22, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var chipText = U.Label(finishRow, "", 22, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             U.Stretch(chipText.rectTransform, 8, 8, 2, 2);
             chipText.resizeTextForBestFit = true;
             chipText.resizeTextMinSize = 14;
@@ -929,6 +970,7 @@ namespace DariNol.App.UI
                 Body = body, Seed = c.Id * 1.7f, Face = face, Bubble = bubble, DotsRow = dotsRow,
                 Food = food, Sambal = sambal, Sugar = sugar, Stroke = stroke, StrokeColor = stroke.color, Say = say,
                 FryRow = fryRow, FryFill = fryFill, FryLabel = fryLabel, FryView = view, FinishRow = finishRow,
+                ChipBg = chip, Chip = chipText,
             };
             cards[c.Id] = cv;
             UpdateDots(cv, c);
@@ -992,6 +1034,27 @@ namespace DariNol.App.UI
         {
             rt.anchorMin = new Vector2(x0, y0); rt.anchorMax = new Vector2(x1, y1);
             rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>
+        /// Keterangan di kartu saat langkah akhir: apa yang masih salah dan cara memperbaikinya,
+        /// atau tanda bahwa pesanan sudah benar dan siap disajikan.
+        /// </summary>
+        void UpdateChip(CardView cv, Customer c)
+        {
+            string problem = Game.Problem(c);
+            bool redo = Game.NeedsRedo(c);
+            string key = (problem ?? "ok") + (redo ? "!" : "");
+            if (key == cv.ChipKey) return;
+            cv.ChipKey = key;
+            Color bg; Color fg; string text;
+            if (redo) { bg = U.T.Low; fg = Color.white; text = problem + "! Tekan Ulangi di gerobak"; }
+            else if (problem != null) { bg = new Color(1f, 0.82f, 0.4f); fg = U.T.Ink; text = problem + ": tekan tombolnya di gerobak"; }
+            else { bg = new Color(0.25f, 0.75f, 0.4f); fg = Color.white; text = "Sudah benar! Tekan Sajikan"; }
+            cv.ChipBg.color = bg;
+            cv.Chip.color = fg;
+            cv.Chip.text = text;
+            Anim.PopIn(cv.FinishRow, 0.2f, 0.85f);
         }
 
         void UpdateDots(CardView cv, Customer c)
@@ -1083,7 +1146,7 @@ namespace DariNol.App.UI
                         if (e.Cook == Cook.Mentah || e.Cook == Cook.Gosong)
                         {
                             cv.Bubble.color = BubbleColor(2);
-                            cv.Say.text = e.Cook == Cook.Gosong ? "Yah, gosong... (tanpa tip)" : "Kok masih mentah? (tanpa tip)";
+                            cv.Say.text = e.Cook == Cook.Gosong ? "Yah, gosong..." : c != null && c.Garing ? "Kok kurang garing?" : "Kok masih mentah?";
                         }
                     }
                     if (c != null) KitchenFinish(c, e.Cook);
@@ -1103,6 +1166,27 @@ namespace DariNol.App.UI
                     KitchenExtra(ec, ex);
                     break;
                 }
+                case GameEventType.Redo:
+                {
+                    CardView cv;
+                    var c = g.Queue.Find(x => x.Id == e.CustomerId);
+                    if (c != null && cards.TryGetValue(e.CustomerId, out cv))
+                    {
+                        cv.FinishRow.gameObject.SetActive(false);
+                        cv.FryRow.gameObject.SetActive(false);
+                        cv.FryLabel.text = c.Garing ? "Garing: goreng lebih lama!" : "Angkat saat hijau!";
+                        cv.DotsRow.gameObject.SetActive(true);
+                        UpdateDots(cv, c);
+                        cv.Bubble.color = BubbleColor(0);
+                        cv.Say.text = OrderLine(c, Cfg.FindMenu(c.MenuId));
+                        cv.ChipKey = null;
+                        ApplyExtras(cv.Food, cv.Sambal, cv.Sugar, c);
+                        Anim.Punch(cv.Visual, 0.05f, 0.2f);
+                        if (e.Net < 0) ctx.Fx.FloatText(ctx.Fx.LocalOf(cv.Visual) + new Vector2(0, 40), "-" + Fmt.Rp(-e.Net) + " bahan", U.T.Low);
+                    }
+                    if (c != null) KitchenRedo(c);
+                    break;
+                }
                 case GameEventType.Serve:
                 {
                     CardView cv;
@@ -1113,6 +1197,7 @@ namespace DariNol.App.UI
                         if (!e.Auto) ctx.Fx.Speech(ctx.Fx.LocalOf(cv.Avatar) + new Vector2(0, 40), e.Comment, UiSprites.Face(MoodOf(e.Reaction)));
                         ctx.Fx.Coins(at, e.Tip > 0 ? 11 : 6);
                         ctx.Fx.FloatText(at + new Vector2(0, 40), "+" + Fmt.Rp(e.Net), e.Tip > 0 ? new Color(1f, 0.78f, 0.2f) : new Color(0.25f, 0.75f, 0.4f));
+                        if (!e.Auto && e.Reaction == Reaction.Kecewa) ctx.Fx.FloatText(at + new Vector2(0, 100), "Tanpa tip", U.T.Low);
                         Anim.Hop(cv.Avatar, 40f, 0.3f);
                     }
                     RemoveCard(e.CustomerId, true);
@@ -1157,6 +1242,7 @@ namespace DariNol.App.UI
                     if (cook == Cook.Gosong) cv.FryLabel.text = "Gosong! Angkat!";
                     else if (cook == Cook.Pas) cv.FryLabel.text = "ANGKAT SEKARANG!";
                 }
+                if (c.Finishing) UpdateChip(cv, c);
                 bool focused = c.Id == focusId;
                 cv.Stroke.color = focused ? U.T.Accent : cv.StrokeColor;
                 int mood = MoodOf(c, r);

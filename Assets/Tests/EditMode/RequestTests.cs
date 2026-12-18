@@ -195,6 +195,77 @@ namespace DariNol.Tests
             return c;
         }
 
+        static void Angkat(Game g, Customer c, double doneness)
+        {
+            for (int i = 0; i < 10 && !c.Finishing; i++)
+            {
+                if (c.Frying) c.Doneness = doneness;
+                g.Tap(c.Id);
+            }
+        }
+
+        [Test]
+        public void Ulangi_PesananMentah_DimasakUlang_BahanTerbuang_TetapDapatTip()
+        {
+            var h = Make();
+            var c = Bakwan(h);
+            c.Patience = c.MaxPatience;
+            h.Game.State.Money = 10000;
+            Angkat(h.Game, c, 0.2);
+            Assert.That(c.Cooked, Is.EqualTo(Cook.Mentah));
+            Assert.That(Game.NeedsRedo(c), Is.True);
+            Assert.That(Game.Problem(c), Is.EqualTo("Masih mentah"));
+            long before = h.Game.State.Money;
+            Assert.That(h.Game.Redo(c.Id).Ok, Is.True);
+            Assert.That(h.Game.State.Money, Is.EqualTo(before - Cfg.FindMenu("bakwan").Cost));
+            Assert.That(c.Finishing, Is.False);
+            Assert.That(c.Progress, Is.EqualTo(0));
+            Assert.That(c.Cooked, Is.EqualTo(Cook.None));
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Redo && e.CustomerId == c.Id), Is.True);
+            Layani(h.Game, c);
+            var serve = h.Events.Find(e => e.Type == GameEventType.Serve && e.CustomerId == c.Id);
+            Assert.That(serve.Tip, Is.GreaterThan(0));
+            Assert.That(serve.Reaction, Is.Not.EqualTo(Reaction.Kecewa));
+        }
+
+        [Test]
+        public void Masalah_SalahTambahan_DanKurangTambahan()
+        {
+            var h = Make();
+            var c = Bakwan(h);
+            c.Request = "pedas";
+            Angkat(h.Game, c, 0.7);
+            Assert.That(Game.Problem(c), Is.EqualTo("Belum ditambah Sambal"));
+            Assert.That(Game.NeedsRedo(c), Is.False); // cukup tekan Sambal
+            h.Game.AddExtra(c.Id, "bungkus");
+            Assert.That(Game.Problem(c), Is.EqualTo("Bungkus tidak diminta"));
+            Assert.That(Game.NeedsRedo(c), Is.True);
+            h.Game.Redo(c.Id);
+            Assert.That(c.Added.Count, Is.EqualTo(0));
+            Angkat(h.Game, c, 0.7);
+            h.Game.AddExtra(c.Id, "sambal");
+            Assert.That(Game.Problem(c), Is.Null);
+        }
+
+        [Test]
+        public void Ulangi_KasTidakPernahMinus()
+        {
+            var h = Make();
+            var c = Bakwan(h);
+            h.Game.State.Money = 100;
+            Angkat(h.Game, c, 2.0);
+            Assert.That(h.Game.Redo(c.Id).Ok, Is.True);
+            Assert.That(h.Game.State.Money, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Ulangi_HanyaSaatLangkahAkhir()
+        {
+            var h = Make();
+            var c = Bakwan(h);
+            Assert.That(h.Game.Redo(c.Id).Ok, Is.False);
+        }
+
         [Test]
         public void LangkahMasak_SiapkanGorengAngkatSajikan()
         {

@@ -23,7 +23,7 @@ namespace DariNol.Core
         public bool Garing { get { return Request == "garing"; } }
     }
 
-    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Fry, Finish, Extra, ShopReady }
+    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Fry, Finish, Extra, ShopReady, Redo }
 
     public struct GameEvent
     {
@@ -459,6 +459,59 @@ namespace DariNol.Core
             var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
             Emit(new GameEvent { Type = GameEventType.Extra, CustomerId = customerId, ExtraId = extraId, Ok = req != null && req.Extra == extraId });
             return Result.Yes;
+        }
+
+        /// <summary>
+        /// Membuang pesanan yang salah (mentah, gosong, atau diberi tambahan yang tidak diminta) lalu memasak ulang dari awal.
+        /// Bahannya terbuang (modal menu dipotong), tapi pelanggan bisa tetap dapat pesanan yang benar dan memberi tip.
+        /// </summary>
+        public Result Redo(int customerId)
+        {
+            var c = Queue.Find(x => x.Id == customerId);
+            if (c == null) return Result.No("Pelanggan sudah pergi");
+            if (!c.Finishing) return Result.No("Pesanan belum selesai dimasak");
+            // bahan baru dibayar dari kas; kas tidak pernah minus supaya pemain baru tetap bisa memperbaiki pesanan
+            long cost = Math.Min(Cfg.FindMenu(c.MenuId).Cost, Math.Max(0, State.Money));
+            State.Money -= cost;
+            c.Progress = 0;
+            c.Frying = false;
+            c.Doneness = 0;
+            c.Finishing = false;
+            c.Cooked = Cook.None;
+            c.Added.Clear();
+            Emit(new GameEvent { Type = GameEventType.Redo, CustomerId = c.Id, Net = -cost });
+            Emit(GameEventType.Changed);
+            return Result.Yes;
+        }
+
+        /// <summary>Apakah pesanan yang sudah diangkat perlu dimasak ulang supaya benar (mentah, gosong, atau salah tambahan).</summary>
+        public static bool NeedsRedo(Customer c)
+        {
+            return c.Finishing && (c.Cooked == Cook.Mentah || c.Cooked == Cook.Gosong || WrongExtra(c) != null);
+        }
+
+        /// <summary>
+        /// Penjelasan singkat apa yang masih salah atau kurang pada pesanan yang sedang di langkah akhir, atau null jika sudah benar.
+        /// </summary>
+        public static string Problem(Customer c)
+        {
+            if (!c.Finishing) return null;
+            bool garing = c.Garing;
+            if (c.Cooked == Cook.Mentah) return garing ? "Kurang garing" : "Masih mentah";
+            if (c.Cooked == Cook.Gosong) return "Gosong";
+            string wrong = WrongExtra(c);
+            if (wrong != null)
+            {
+                var ex = Cfg.FindExtra(wrong);
+                return (ex != null ? ex.Label : wrong) + " tidak diminta";
+            }
+            var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+            if (req != null && req.Extra != null && !c.Added.Contains(req.Extra))
+            {
+                var ex = Cfg.FindExtra(req.Extra);
+                return "Belum ditambah " + (ex != null ? ex.Label : req.Extra);
+            }
+            return null;
         }
 
         /// <summary>Apakah permintaan khusus pelanggan sudah dituruti (true juga jika tidak ada permintaan).</summary>
