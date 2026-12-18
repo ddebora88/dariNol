@@ -110,6 +110,7 @@ namespace DariNol.App
             var pages = U.Node(root, "Pages");
             U.Stretch(pages);
             ui = new MainUI(this, ctx, pages);
+            ctx.ShopUpgrade = ui.ShowShopUpgrade;
             pages.SetAsFirstSibling();
             if (showStartup) ui.ShowStartupModals();
         }

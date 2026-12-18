@@ -153,16 +153,73 @@ namespace DariNol.Tests
     public class TahapTests
     {
         [Test]
-        public void NaikTahapSaatOmzetCukup_MemberiBintangDanMemicuEvent()
+        public void OmzetCukup_TokoSiapUpgradeTapiTidakNaikSendiri()
         {
             var h = Make();
             var c = SpawnOne(h.Game);
             c.MenuId = "bakwan";
             h.Game.State.Omzet = Cfg.Stages[1].OmzetNeeded - 1;
             Layani(h.Game, c);
+            Assert.That(h.Game.State.Stage, Is.EqualTo(1));
+            Assert.That(h.Game.ShopReady(), Is.True);
+            Assert.That(h.Events.FindAll(e => e.Type == GameEventType.ShopReady).Count, Is.EqualTo(1));
+            Assert.That(h.Events.Exists(e => e.Type == GameEventType.Stage), Is.False);
+
+            // pemberitahuan hanya sekali, tidak tiap penjualan
+            var c2 = SpawnOne(h.Game);
+            c2.MenuId = "bakwan";
+            Layani(h.Game, c2);
+            Assert.That(h.Events.FindAll(e => e.Type == GameEventType.ShopReady).Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UpgradeToko_MembayarRenovasi_NaikTahap_MemberiBintangDanMemicuEvent()
+        {
+            var h = Make();
+            var next = Cfg.Stages[1];
+            h.Game.State.Omzet = next.OmzetNeeded;
+            h.Game.State.Money = next.RenovCost + 500;
+            int stars = h.Game.State.Stars;
+            Assert.That(h.Game.UpgradeShop().Ok, Is.True);
             Assert.That(h.Game.State.Stage, Is.EqualTo(2));
-            Assert.That(h.Game.State.Stars, Is.EqualTo(10));
+            Assert.That(h.Game.State.Money, Is.EqualTo(500));
+            Assert.That(h.Game.State.Stars, Is.EqualTo(stars + Cfg.StageUpStars));
             Assert.That(h.Events.Exists(e => e.Type == GameEventType.Stage && e.Stage == 2), Is.True);
+            Assert.That(h.Game.ShopReady(), Is.False);
+        }
+
+        [Test]
+        public void UpgradeToko_DitolakJikaOmzetAtauUangKurang()
+        {
+            var h = Make();
+            var next = Cfg.Stages[1];
+            h.Game.State.Money = next.RenovCost * 10;
+            h.Game.State.Omzet = next.OmzetNeeded - 1;
+            Assert.That(h.Game.UpgradeShop().Reason, Is.EqualTo("Omzet belum cukup"));
+            h.Game.State.Omzet = next.OmzetNeeded;
+            h.Game.State.Money = next.RenovCost - 1;
+            Assert.That(h.Game.UpgradeShop().Reason, Is.EqualTo("Uang belum cukup"));
+            Assert.That(h.Game.State.Stage, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UpgradeToko_DiTahapAkhirTidakBisa()
+        {
+            var h = Make();
+            h.Game.State.Stage = Cfg.Stages.Length;
+            h.Game.State.Money = long.MaxValue / 2;
+            Assert.That(h.Game.CanUpgradeShop().Ok, Is.False);
+        }
+
+        [Test]
+        public void SemuaTahapPunyaBiayaRenovasiDanGambaran()
+        {
+            for (int i = 1; i < Cfg.Stages.Length; i++)
+            {
+                Assert.That(Cfg.Stages[i].RenovCost, Is.GreaterThan(Cfg.Stages[i - 1].RenovCost));
+                Assert.That(Cfg.Stages[i].RenovCost, Is.LessThan(Cfg.Stages[i].OmzetNeeded));
+                Assert.That(string.IsNullOrEmpty(Cfg.Stages[i].Look), Is.False);
+            }
         }
 
         [Test]
@@ -441,6 +498,8 @@ namespace DariNol.Tests
                     var kind = k;
                     if (g.CanBuyUpgrade(kind).Ok && g.UpgradeCost(kind) < bestCost) { bestCost = g.UpgradeCost(kind); buy = () => g.BuyUpgrade(kind); }
                 }
+                // renovasi toko didahulukan begitu terjangkau, seperti pemain yang ingin naik tahap
+                if (g.CanUpgradeShop().Ok) buy = () => g.UpgradeShop();
                 if (buy == null) return;
                 buy();
             }

@@ -13,6 +13,8 @@ namespace DariNol.App.Art
         readonly Dictionary<string, Sprite> food = new Dictionary<string, Sprite>();
         readonly Dictionary<string, Sprite> chars = new Dictionary<string, Sprite>();
         readonly Dictionary<string, Sprite> scenes = new Dictionary<string, Sprite>();
+        string previewKey;
+        Sprite preview;
 
         public Sprite Food(string menuId)
         {
@@ -43,10 +45,25 @@ namespace DariNol.App.Art
                 // buang adegan lama supaya memori tidak menumpuk saat tema atau tahap berganti
                 foreach (var old in scenes.Values) if (old != null) Object.Destroy(old.texture);
                 scenes.Clear();
-                s = Scenery.Draw(stage, Scenery.Palette(decorId, season), season);
+                if (key == previewKey && preview != null) { s = preview; preview = null; previewKey = null; } // pratinjau upgrade dipakai ulang
+                else s = Scenery.Draw(stage, Scenery.Palette(decorId, season), season);
                 scenes[key] = s;
             }
             return s;
+        }
+
+        /// <summary>
+        /// Gambar toko untuk pratinjau upgrade, disimpan terpisah supaya pemandangan yang sedang tampil tidak dibuang.
+        /// Kalau toko jadi di-upgrade, gambar ini dipakai langsung oleh Scene.
+        /// </summary>
+        public Sprite ScenePreview(int stage, string decorId, Season season)
+        {
+            string key = stage + "|" + decorId + "|" + season;
+            if (key == previewKey && preview != null) return preview;
+            if (preview != null) Object.Destroy(preview.texture);
+            previewKey = key;
+            preview = Scenery.Draw(stage, Scenery.Palette(decorId, season), season);
+            return preview;
         }
     }
 }

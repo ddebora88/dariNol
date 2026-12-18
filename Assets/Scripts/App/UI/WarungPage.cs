@@ -663,6 +663,30 @@ namespace DariNol.App.UI
 
         // ---------- sinkronisasi dengan state game ----------
 
+        /// <summary>
+        /// Momen renovasi: pemandangan bersinar putih, toko lama berganti toko baru di puncak sinar, lalu memudar.
+        /// </summary>
+        public void PlayRenovation()
+        {
+            var flash = U.Box(banner, "Renovasi", UiSprites.Square(), new Color(1f, 0.98f, 0.88f, 0f));
+            U.Stretch(flash.rectTransform);
+            flash.raycastTarget = false;
+            bool swapped = false;
+            Anim.Run(Anim.Tween(1.1f, p =>
+            {
+                if (flash == null) return;
+                float a = p < 0.3f ? p / 0.3f : 1f - (p - 0.3f) / 0.7f;
+                flash.color = new Color(1f, 0.98f, 0.88f, 0.95f * a);
+                if (!swapped && p >= 0.3f)
+                {
+                    swapped = true;
+                    Refresh();
+                    Anim.Punch(banner, -0.06f, 0.35f);
+                }
+                if (p >= 1f) UnityEngine.Object.Destroy(flash.gameObject);
+            }));
+        }
+
         /// <summary>Menyegarkan seluruh halaman dari state game: pemandangan, bar event, dan jumlah meja.</summary>
         public void Refresh()
         {

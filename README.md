@@ -12,7 +12,7 @@ Game simulasi usaha kecil yang santai, dibuat dengan **Unity 6 (LTS)**. Mulai da
 - **Permintaan khusus**: sekitar separuh pelanggan minta sesuatu lewat balon kata, dan langkah masaknya menyesuaikan: **pedas** = tambah sambal, **manis** = tambah gula, **bungkus** = dibungkus, **garing** = goreng lebih lama (daerah hijau bergeser ke kanan). Dituruti = tip ekstra 20% dan keakraban lebih cepat; terlewat atau memberi tambahan yang tidak diminta = tanpa tip. Pelanggan langganan cenderung minta hal yang sama ("Seperti biasa ya"). Permintaan juga ditandai ikon dan namanya di balon kata (cabai, mangkuk gula, kantong, api), dengan ikon yang sama di tombol gerobak.
 - **Ekspresi dan komentar**: wajah pelanggan berubah sesuai suasana hati (senang, biasa, gelisah, kecewa), dan mereka berkomentar setelah dilayani atau saat pergi.
 - Pakai uang untuk **upgrade** (alat masak, bumbu, meja, karyawan) dan **membuka resep** baru.
-- Naik **tahap** lewat omzet: Gerobak → Warung Tenda → Warung Permanen → Rumah Makan → Jaringan Cabang.
+- **Upgrade toko** saat usaha berkembang: begitu omzet cukup, tombol *Upgrade Toko* muncul. Bayar renovasi untuk pindah Gerobak → Warung Tenda → Warung Permanen → Rumah Makan → Jaringan Cabang; tampilan toko berganti dengan efek renovasi.
 - **Karyawan** (tahap 3) melayani otomatis dan tetap berjualan saat game ditutup (hasil idle, maks. 4 jam).
 - Kenali **pelanggan langganan** dan buka cerita mereka. Selesaikan **misi harian** untuk Bintang.
 

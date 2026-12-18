@@ -15,6 +15,10 @@ namespace DariNol.Core
         public string Name;
         /// <summary>Omzet kumulatif yang dibutuhkan untuk MASUK ke tahap ini.</summary>
         public long OmzetNeeded;
+        /// <summary>Biaya renovasi (uang) untuk upgrade toko ke tahap ini, dibayar setelah omzet cukup.</summary>
+        public long RenovCost;
+        /// <summary>Satu kalimat tentang wujud toko baru, untuk dialog upgrade.</summary>
+        public string Look;
         public string Intro;
     }
 
@@ -156,13 +160,21 @@ namespace DariNol.Core
         {
             new Stage { Id = 1, Name = "Gerobak Gorengan", OmzetNeeded = 0,
                 Intro = "Kantor tutup, pesangon tipis. Tapi gerobak bekas Pak RT masih bagus, dan wajan di dapur belum pensiun. Modal kecil, semangat besar. Dari nol, kita mulai!" },
-            new Stage { Id = 2, Name = "Warung Tenda", OmzetNeeded = 500000,
+            new Stage { Id = 2, Name = "Warung Tenda", RenovCost = 50000,
+                Look = "Tenda terpal oranye, bangku panjang, dan termos es teh.",
+                OmzetNeeded = 500000,
                 Intro = "Pelanggan mulai hafal suara wajanmu. Ada yang minta kopi, ada yang minta es teh. Saatnya pasang tenda dan tambah menu minuman." },
-            new Stage { Id = 3, Name = "Warung Permanen", OmzetNeeded = 5000000,
+            new Stage { Id = 3, Name = "Warung Permanen", RenovCost = 500000,
+                Look = "Warung berdinding bata, papan nama, etalase lauk, dan meja makan.",
+                OmzetNeeded = 5000000,
                 Intro = "Tidak perlu bongkar pasang lagi! Warung berdinding sendiri, lengkap dengan nasi dan lauk. Waktunya cari satu orang yang bisa dipercaya untuk membantu." },
-            new Stage { Id = 4, Name = "Rumah Makan", OmzetNeeded = 50000000,
+            new Stage { Id = 4, Name = "Rumah Makan", RenovCost = 5000000,
+                Look = "Bangunan dua lantai dengan jendela besar dan pintu kaca.",
+                OmzetNeeded = 50000000,
                 Intro = "Dulu cuma gerobak, sekarang orang antre dari luar pintu. Resep-resep daerah masuk ke daftar menu. Ibu pasti bangga." },
-            new Stage { Id = 5, Name = "Jaringan Cabang", OmzetNeeded = 500000000,
+            new Stage { Id = 5, Name = "Jaringan Cabang", RenovCost = 50000000,
+                Look = "Kantor pusat dengan logo sendiri dan cabang di kota lain.",
+                OmzetNeeded = 500000000,
                 Intro = "Dari gerobak ke jaringan. Cabang di kota lain sedang disiapkan (segera hadir). Terima kasih sudah ikut dari nol." },
         };
 
