@@ -18,6 +18,7 @@ namespace DariNol.App.UI
         public IAdService Ads;
         public Action<Tab> Go;
         public Action Save;
-        public Action Rebuild;   // membangun ulang seluruh UI (mis. setelah tema berganti)
+        public Action Rebuild;
+        public Action ShopUpgrade; // membuka dialog upgrade toko (renovasi ke tahap berikutnya)   // membangun ulang seluruh UI (mis. setelah tema berganti)
     }
 }

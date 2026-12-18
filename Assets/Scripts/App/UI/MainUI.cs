@@ -17,6 +17,8 @@ namespace DariNol.App.UI
         RectTransform safe;
         Text moneyText, starsText, stageName, stageHint;
         Image stageFill, soundIcon;
+        VerticalLayoutGroup stageBox;
+        Button shopBtn;
         WarungPage warung;
         readonly Dictionary<Tab, PanelPage> panels = new Dictionary<Tab, PanelPage>();
         readonly Dictionary<Tab, Image> tabBg = new Dictionary<Tab, Image>();
@@ -119,7 +121,7 @@ namespace DariNol.App.UI
         {
             var bar = U.Node(safe, "StageBar");
             U.Top(bar, HudH, StageH);
-            U.VBox(bar, 6, 20, TextAnchor.MiddleLeft);
+            stageBox = U.VBox(bar, 6, 20, TextAnchor.MiddleLeft);
             stageName = U.Label(bar, "", 38, U.T.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
             var track = U.Card(bar, "Track", U.T.Line, 14);
             U.LE(track.rectTransform, prefH: 24);
@@ -127,6 +129,12 @@ namespace DariNol.App.UI
             stageFill.rectTransform.anchorMin = Vector2.zero; stageFill.rectTransform.anchorMax = new Vector2(0.01f, 1f);
             stageFill.rectTransform.offsetMin = stageFill.rectTransform.offsetMax = Vector2.zero;
             stageHint = U.Label(bar, "", 28, U.T.InkSoft, TextAnchor.MiddleLeft);
+
+            // tombol besar yang muncul saat omzet cukup untuk renovasi ke tahap berikutnya
+            shopBtn = U.Btn(bar, "Upgrade\nToko", U.T.Good, Color.white, 32, ShowShopUpgrade, "ShopUpgrade");
+            shopBtn.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            U.Fixed((RectTransform)shopBtn.transform, new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(250f, 112f));
+            shopBtn.gameObject.SetActive(false);
         }
 
         void BuildNav()
@@ -203,9 +211,18 @@ namespace DariNol.App.UI
             var fr = stageFill.rectTransform;
             fr.anchorMax = new Vector2(Mathf.Max(0.015f, (float)g.StageProgress()), 1f);
             var next = g.NextStage();
-            stageHint.text = next != null
+            bool ready = g.ShopReady();
+            stageHint.text = ready
+                ? "Omzet cukup! Renovasi jadi " + next.Name
+                : next != null
                 ? "Omzet " + Fmt.Rp(s.Omzet) + " / " + Fmt.Rp(next.OmzetNeeded) + " untuk jadi " + next.Name
                 : "Omzet " + Fmt.Rp(s.Omzet) + "  |  tahap tertinggi tercapai";
+            if (shopBtn.gameObject.activeSelf != ready)
+            {
+                shopBtn.gameObject.SetActive(ready);
+                stageBox.padding = new RectOffset(20, ready ? 286 : 20, 20, 20);
+                if (ready) Anim.PopIn((RectTransform)shopBtn.transform, 0.35f, 0.6f);
+            }
         }
 
         // ---------- siklus ----------
@@ -214,6 +231,12 @@ namespace DariNol.App.UI
         public void Frame()
         {
             if (current == Tab.Warung) warung.Frame();
+            if (shopBtn.gameObject.activeSelf)
+            {
+                // denyut pelan supaya tombol upgrade toko terlihat
+                float k = 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 4f);
+                shopBtn.transform.localScale = new Vector3(k, k, 1f);
+            }
         }
 
         /// <summary>Sekali per detik: angka HUD, bar event, dan keterjangkauan tombol di daftar.</summary>
@@ -265,8 +288,14 @@ namespace DariNol.App.UI
                 case GameEventType.Stage:
                     ctx.Audio.Stage();
                     ctx.Fx.Confetti(70);
-                    ctx.Modals.Enqueue(ctx.Modals.Dialog(StageTitle(e.Stage), StageBody(e.Stage), new[] { Primary("Lanjut", () => ctx.Save()) }));
-                    warung.Refresh();
+                    if (current != Tab.Warung) ShowTab(Tab.Warung); // tunjukkan toko baru
+                    warung.PlayRenovation();
+                    StageDialogLater(e.Stage);
+                    break;
+                case GameEventType.ShopReady:
+                    ctx.Audio.Reward();
+                    ctx.Toasts.Show("Usahamu berkembang! Tekan Upgrade Toko untuk renovasi jadi " + Cfg.Stages[e.Stage - 1].Name + ".");
+                    RefreshHud();
                     break;
                 case GameEventType.Story:
                     ctx.Audio.Story();
@@ -316,12 +345,32 @@ namespace DariNol.App.UI
             return new DialogButton { Label = label, OnClick = onClick };
         }
 
-        string StageTitle(int stage) { return "Naik tahap: " + Cfg.Stages[stage - 1].Name + "!"; }
+        /// <summary>Dialog tahap baru menunggu sinar renovasi selesai, supaya toko barunya sempat terlihat.</summary>
+        void StageDialogLater(int stage)
+        {
+            bool shown = false;
+            Anim.Run(Anim.Tween(1.2f, p =>
+            {
+                if (p < 1f || shown) return;
+                shown = true;
+                ctx.Modals.Enqueue(ctx.Modals.Dialog(StageTitle(stage), StageBody(stage), new[] { Primary("Lanjut", () => ctx.Save()) }));
+            }));
+        }
+
+        string StageTitle(int stage) { return "Toko baru: " + Cfg.Stages[stage - 1].Name + "!"; }
 
         string StageBody(int stage)
         {
-            var st = Cfg.Stages[stage - 1];
-            var lines = new List<string> { st.Intro };
+            var lines = new List<string> { Cfg.Stages[stage - 1].Intro };
+            lines.AddRange(StagePerks(stage));
+            if (stage > 1) lines.Add("Bintang +" + Cfg.StageUpStars + "!");
+            return string.Join("\n\n", lines.ToArray());
+        }
+
+        /// <summary>Hal baru yang terbuka di tahap ini: resep, pelanggan, karyawan, dan meja.</summary>
+        static List<string> StagePerks(int stage)
+        {
+            var lines = new List<string>();
             var menus = new List<string>();
             foreach (var m in Cfg.Menu) if (m.Stage == stage && stage > 1) menus.Add(m.Name);
             if (menus.Count > 0) lines.Add("Resep baru bisa dibuka: " + string.Join(", ", menus.ToArray()));
@@ -329,8 +378,50 @@ namespace DariNol.App.UI
             foreach (var c in Cfg.Characters) if (c.Stage == stage && c.Season == Season.None && stage > 1) chars.Add(c.Name);
             if (chars.Count > 0) lines.Add("Pelanggan baru: " + string.Join(", ", chars.ToArray()));
             if (stage == 3) lines.Add("Karyawan sekarang bisa direkrut di tab Upgrade.");
-            if (stage > 1) lines.Add("Meja maksimal naik jadi " + Math.Min(6, stage + 1) + ". Bintang +" + Cfg.StageUpStars + "!");
-            return string.Join("\n\n", lines.ToArray());
+            if (stage > 1) lines.Add("Meja maksimal naik jadi " + Math.Min(Cfg.MaxSlots, stage + Cfg.StartSlots) + ".");
+            return lines;
+        }
+
+        /// <summary>
+        /// Dialog upgrade toko: gambar toko baru, apa saja yang terbuka, dan biaya renovasi.
+        /// Dipanggil dari tombol di bilah tahap dan dari tab Upgrade.
+        /// </summary>
+        public void ShowShopUpgrade()
+        {
+            var g = ctx.Game;
+            var next = g.NextStage();
+            if (next == null || ctx.Modals.IsOpen) return;
+            ctx.Audio.Click();
+            var cur = Cfg.Stages[g.State.Stage - 1];
+            var can = g.CanUpgradeShop();
+            var lines = new List<string> { cur.Name + "  >  " + next.Name, next.Look };
+            lines.AddRange(StagePerks(next.Id));
+            string cost = "Biaya renovasi: " + Fmt.Rp(next.RenovCost);
+            if (!g.ShopReady()) cost += "\nOmzet dibutuhkan: " + Fmt.Rp(next.OmzetNeeded) + " (sekarang " + Fmt.Rp(g.State.Omzet) + ")";
+            else if (!can.Ok) cost += "\nUangmu baru " + Fmt.Rp(g.State.Money) + ". Kumpulkan sedikit lagi, ya!";
+            lines.Add(cost);
+            var preview = ctx.Art.ScenePreview(next.Id, g.State.DecorActive, g.CurrentSeason);
+            System.Action<RectTransform> custom = panel =>
+            {
+                var img = U.Box(panel, "Preview", preview, Color.white);
+                img.preserveAspect = true;
+                U.LE(img.rectTransform, prefH: 824f * Scenery.H / Scenery.W);
+                var frame = U.Stroke(img.transform, "Frame", U.T.Line, 24, 5f);
+                U.Stretch(frame.rectTransform);
+            };
+            var buttons = can.Ok
+                ? new[]
+                {
+                    Primary("Renovasi " + Fmt.Rp(next.RenovCost), () =>
+                    {
+                        var r = g.UpgradeShop();
+                        if (!r.Ok) { ctx.Toasts.Show(r.Reason); ctx.Audio.Error(); }
+                        ctx.Save();
+                    }),
+                    Secondary("Nanti dulu", null),
+                }
+                : new[] { Primary("Oke", null) };
+            ctx.Modals.Enqueue(ctx.Modals.Dialog("Upgrade toko?", string.Join("\n\n", lines.ToArray()), buttons, custom));
         }
 
         static string EventTitle(Season s) { return "Event " + Cfg.FindSeason(s).Name + "!"; }

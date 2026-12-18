@@ -23,7 +23,7 @@ namespace DariNol.Core
         public bool Garing { get { return Request == "garing"; } }
     }
 
-    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Fry, Finish, Extra }
+    public enum GameEventType { Spawn, Tap, Serve, Leave, Stage, Story, Season, Rush, Buka, Settled, Changed, Fry, Finish, Extra, ShopReady }
 
     public struct GameEvent
     {
@@ -558,15 +558,51 @@ namespace DariNol.Core
             }
         }
 
+        bool shopReadyNotified;
+
+        /// <summary>
+        /// Omzet sudah cukup untuk tahap berikutnya. Toko tidak naik sendiri: pemain memilih kapan
+        /// merenovasi lewat UpgradeShop, supaya terasa sebagai keputusan dan momen besar.
+        /// </summary>
+        public bool ShopReady()
+        {
+            var next = NextStage();
+            return next != null && State.Omzet >= next.OmzetNeeded;
+        }
+
+        /// <summary>Memberi tahu sekali saat omzet baru saja cukup untuk upgrade toko.</summary>
         void CheckStage()
         {
+            bool ready = ShopReady();
+            if (ready && !shopReadyNotified)
+                Emit(new GameEvent { Type = GameEventType.ShopReady, Stage = State.Stage + 1 });
+            shopReadyNotified = ready;
+        }
+
+        public Result CanUpgradeShop()
+        {
+            var next = NextStage();
+            if (next == null) return Result.No("Sudah tahap tertinggi");
+            if (State.Omzet < next.OmzetNeeded) return Result.No("Omzet belum cukup");
+            if (State.Money < next.RenovCost) return Result.No("Uang belum cukup");
+            return Result.Yes;
+        }
+
+        /// <summary>Membayar renovasi dan naik ke tahap berikutnya.</summary>
+        public Result UpgradeShop()
+        {
+            var r = CanUpgradeShop();
+            if (!r.Ok) return r;
             var s = State;
-            while (s.Stage < Cfg.Stages.Length && s.Omzet >= Cfg.Stages[s.Stage].OmzetNeeded)
-            {
-                s.Stage = Cfg.Stages[s.Stage].Id;
-                s.Stars += Cfg.StageUpStars;
-                Emit(new GameEvent { Type = GameEventType.Stage, Stage = s.Stage });
-            }
+            var next = NextStage();
+            s.Money -= next.RenovCost;
+            s.Stage = next.Id;
+            s.Stars += Cfg.StageUpStars;
+            shopReadyNotified = false;
+            Emit(new GameEvent { Type = GameEventType.Stage, Stage = s.Stage });
+            CheckStage();
+            Emit(GameEventType.Changed);
+            return Result.Yes;
         }
 
         public Result CanBuyUpgrade(UpgradeKind kind)

@@ -62,6 +62,7 @@ namespace DariNol.App.UI
             switch (tab)
             {
                 case Tab.Upgrade:
+                    sb.Append(g.ShopReady() ? 'r' : 'n').Append(g.CanUpgradeShop().Ok ? 'y' : 'n').Append('|');
                     foreach (UpgradeKind k in Enum.GetValues(typeof(UpgradeKind)))
                         sb.Append(s.Level(k)).Append(g.CanBuyUpgrade(k).Ok ? 'y' : 'n').Append(g.CanBuyUpgrade(k).Reason).Append(';');
                     break;
@@ -164,6 +165,8 @@ namespace DariNol.App.UI
         {
             var g = ctx.Game;
             Header("Upgrade", "Biaya naik sekitar 1,15x tiap level, jadi pilih yang paling terasa dulu.");
+            ShopRow();
+            Section("Peralatan & tim");
             foreach (var def in Cfg.Upgrades)
             {
                 var kind = def.Kind;
@@ -179,6 +182,28 @@ namespace DariNol.App.UI
                     def.Describe(lvl), extra, can.Ok ? verb + "\n" + label : label, can.Ok,
                     () => Done(g.BuyUpgrade(kind)), dim: locked);
             }
+        }
+
+        /// <summary>Baris paling atas: renovasi toko ke tahap berikutnya setelah omzet cukup.</summary>
+        void ShopRow()
+        {
+            var g = ctx.Game;
+            var cur = Cfg.Stages[g.State.Stage - 1];
+            var next = g.NextStage();
+            Section("Toko");
+            var icon = UiSprites.TabWarung();
+            if (next == null)
+            {
+                Row(icon, U.T.Accent, cur.Name, "Tokomu sudah di tahap tertinggi. Luar biasa!", null, null, false, null, "Maksimal", owned: true);
+                return;
+            }
+            bool ready = g.ShopReady();
+            string extra = ready
+                ? (g.CanUpgradeShop().Ok ? "Omzet cukup, siap direnovasi!" : "Omzet cukup, tinggal kumpulkan uang renovasi")
+                : "Terbuka setelah omzet " + Fmt.Rp(next.OmzetNeeded);
+            Row(icon, U.T.Accent, "Upgrade Toko: " + next.Name, next.Look, extra,
+                ready ? "Renovasi\n" + Fmt.Rp(next.RenovCost) : Fmt.Rp(next.RenovCost), ready,
+                () => { if (ctx.ShopUpgrade != null) ctx.ShopUpgrade(); });
         }
 
         // ---------- Menu ----------
