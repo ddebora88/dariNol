@@ -22,7 +22,6 @@ namespace DariNol.App.UI
             public Image FryFill;
             public Text FryLabel;
             public float FryView;
-            public readonly Dictionary<string, Button> ExtraButtons = new Dictionary<string, Button>();
             public CanvasGroup Group;
             public float Seed;
             public bool Leaving;
@@ -226,6 +225,30 @@ namespace DariNol.App.UI
             else PlaceScene(stepRt, cx + 54, ct - 120, cx + 244, ct - 62);
         }
 
+        /// <summary>
+        /// Ketukan pada kartu pelanggan: menjalankan langkah masak berikutnya. Kalau pesanannya sudah di langkah akhir,
+        /// ketukan hanya memilih pesanan itu supaya tombol di gerobak bekerja untuknya (menyajikan lewat tombol Sajikan).
+        /// </summary>
+        void TapCard(int id)
+        {
+            var c = ctx.Game.Queue.Find(x => x.Id == id);
+            if (c == null) return;
+            if (c.Finishing)
+            {
+                bool changed = focusId != id;
+                Focus(c);
+                if (changed)
+                {
+                    Say("Pesanan " + Cfg.FindMenu(c.MenuId).Name.ToLowerInvariant() + ": tambah apa?", 1.4f);
+                    ctx.Audio.Click();
+                }
+                CardView cv;
+                if (cards.TryGetValue(id, out cv)) Anim.Punch(cv.Visual, 0.04f, 0.12f);
+                return;
+            }
+            ctx.Game.Tap(id);
+        }
+
         void KitchenTap()
         {
             var c = focusId >= 0 ? ctx.Game.Queue.Find(x => x.Id == focusId) : null;
@@ -338,8 +361,11 @@ namespace DariNol.App.UI
                 var b = kv.Value;
                 b.gameObject.SetActive(ex.Fits(c.MenuId));
                 bool added = c.Added.Contains(kv.Key);
+                var req = c.Request != null ? Cfg.FindRequest(c.Request) : null;
+                bool wanted = req != null && req.Extra == kv.Key;
                 b.interactable = !added;
-                ((Image)b.targetGraphic).color = added ? new Color(0.25f, 0.75f, 0.4f) : U.T.Accent;
+                // hijau = memang diminta, merah = tidak diminta (sama dengan warna balon kata pelanggan)
+                ((Image)b.targetGraphic).color = !added ? U.T.Accent : wanted ? new Color(0.25f, 0.75f, 0.4f) : U.T.Low;
                 var t = b.GetComponentInChildren<Text>();
                 t.text = added ? ex.Done : ex.Label;
                 t.color = added ? Color.white : U.T.AccentInk;
@@ -681,7 +707,7 @@ namespace DariNol.App.UI
             bg.raycastTarget = true;
             var tap = bg.gameObject.AddComponent<TapTarget>();
             int id = c.Id;
-            tap.OnTap = () => { if (ctx.Game.Queue.Exists(x => x.Id == id)) ctx.Game.Tap(id); };
+            tap.OnTap = () => TapCard(id);
             var stroke = U.Stroke(visual, "Stroke", isEvent ? U.T.Accent : U.T.Line, 36, isEvent ? 6f : 4f);
             U.Stretch(stroke.rectTransform);
 
@@ -767,22 +793,17 @@ namespace DariNol.App.UI
             fryLabel.resizeTextMaxSize = 20;
             fryRow.gameObject.SetActive(false);
 
-            // langkah akhir: tambahan yang cocok untuk menu ini, lalu sajikan
+            // langkah akhir dikerjakan lewat tombol di gerobak (satu tempat saja, supaya tidak membingungkan);
+            // kartu hanya memberi tahu dan bisa diketuk untuk memilih pesanan ini
             var finishRow = U.Node(visual, "Finish");
             Place(finishRow, 0.41f, 0.20f, 0.98f, 0.44f);
-            var hb = U.HBox(finishRow, 6, 0, TextAnchor.MiddleCenter);
-            hb.childForceExpandHeight = true;
-            var extraButtons = new Dictionary<string, Button>();
-            foreach (var ex in Cfg.Extras)
-            {
-                if (!ex.Fits(c.MenuId)) continue;
-                string exId = ex.Id;
-                var b = U.Btn(finishRow, ex.Label, U.T.Accent, U.T.AccentInk, 22, () => ctx.Game.AddExtra(id, exId), "Extra" + exId);
-                FitButton(b);
-                extraButtons[exId] = b;
-            }
-            var serveBtn = U.Btn(finishRow, "Sajikan", U.T.Good, Color.white, 22, () => { if (ctx.Game.Queue.Exists(x => x.Id == id)) ctx.Game.Tap(id); }, "Serve");
-            FitButton(serveBtn);
+            var chip = U.Card(finishRow, "Bg", new Color(U.T.Accent.r, U.T.Accent.g, U.T.Accent.b, 0.25f), 14);
+            U.Stretch(chip.rectTransform);
+            var chipText = U.Label(finishRow, "Pilih tambahan & Sajikan di gerobak", 22, U.T.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            U.Stretch(chipText.rectTransform, 8, 8, 2, 2);
+            chipText.resizeTextForBestFit = true;
+            chipText.resizeTextMinSize = 14;
+            chipText.resizeTextMaxSize = 22;
             finishRow.gameObject.SetActive(false);
 
             // kesabaran
@@ -798,7 +819,6 @@ namespace DariNol.App.UI
                 Food = food, Sambal = sambal, Sugar = sugar, Stroke = stroke, StrokeColor = stroke.color, Say = say,
                 FryRow = fryRow, FryFill = fryFill, FryLabel = fryLabel, FryView = view, FinishRow = finishRow,
             };
-            foreach (var kv in extraButtons) cv.ExtraButtons[kv.Key] = kv.Value;
             cards[c.Id] = cv;
             UpdateDots(cv, c);
 
@@ -821,16 +841,6 @@ namespace DariNol.App.UI
             if (state == 1) return new Color(0.86f, 0.96f, 0.86f);
             if (state == 2) return new Color(1f, 0.87f, 0.84f);
             return new Color(1f, 0.95f, 0.85f);
-        }
-
-        static void FitButton(Button b)
-        {
-            U.LE((RectTransform)b.transform, minW: 0, prefW: 10, flexW: 1);
-            var t = b.GetComponentInChildren<Text>();
-            t.rectTransform.offsetMin = new Vector2(4, 2); t.rectTransform.offsetMax = new Vector2(-4, -2);
-            t.resizeTextForBestFit = true;
-            t.resizeTextMinSize = 16;
-            t.resizeTextMaxSize = 24;
         }
 
         /// <summary>Wajah pelanggan dari kesabaran dan hasil masakan: 0 senang, 1 biasa, 2 gelisah, 3 kecewa.</summary>
@@ -963,15 +973,6 @@ namespace DariNol.App.UI
                     var ex = Cfg.FindExtra(e.ExtraId);
                     if (cards.TryGetValue(e.CustomerId, out cv))
                     {
-                        Button b;
-                        if (cv.ExtraButtons.TryGetValue(e.ExtraId, out b))
-                        {
-                            b.interactable = false;
-                            ((Image)b.targetGraphic).color = e.Ok ? new Color(0.25f, 0.75f, 0.4f) : U.T.Low;
-                            var bt = b.GetComponentInChildren<Text>();
-                            bt.text = ex != null ? ex.Done : e.ExtraId;
-                            bt.color = Color.white;
-                        }
                         cv.Bubble.color = BubbleColor(e.Ok ? 1 : 2);
                         if (e.Ok) Anim.Hop(cv.Avatar, 24f, 0.25f); else Anim.Punch(cv.Visual, 0.05f, 0.2f);
                     }
